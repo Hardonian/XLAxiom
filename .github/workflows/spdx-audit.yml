@@ -1,0 +1,15 @@
+name: SPDX & Attribution Audit
+on: [push, pull_request]
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify ATTRIBUTION.md exists
+        run: test -f ATTRIBUTION.md
+      - name: Verify SPDX headers in src/ and crates/
+        run: |
+          MISSING=$(grep -rL "SPDX-License-Identifier:" src/ crates/ 2>/dev/null || true)
+          if [ -n "$MISSING" ]; then
+            echo "Missing SPDX header in:" && echo "$MISSING" && exit 1
+          fi
