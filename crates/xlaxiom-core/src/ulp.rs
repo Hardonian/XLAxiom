@@ -77,7 +77,7 @@ pub fn same_bits_or_both_nan_f32(a: f32, b: f32) -> bool {
 
 /// Losslessly widens raw BFloat16 bits (`u16`) to IEEE-754 `f32`.
 #[must_use]
-pub const fn bf16_bits_to_f32(bits: u16) -> f32 {
+pub fn bf16_bits_to_f32(bits: u16) -> f32 {
     f32::from_bits((bits as u32) << 16)
 }
 

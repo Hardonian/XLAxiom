@@ -46,6 +46,9 @@ impl SplitMix64 {
         if lo == hi {
             return lo;
         }
+        if !lo.is_finite() || !hi.is_finite() {
+            return if (self.next_u64() & 1) == 0 { lo } else { hi };
+        }
         let u = f64::from(self.next_f32_unit());
         let lo_f64 = f64::from(lo);
         let hi_f64 = f64::from(hi);
@@ -104,6 +107,12 @@ mod tests {
         }
         assert_eq!(rng.next_f32_range(5.0, 5.0), 5.0);
         assert!(rng.next_f32_range(f32::NAN, 1.0).is_nan());
+        let reversed = rng.next_f32_range(10.0, -5.0);
+        assert!((-5.0..=10.0).contains(&reversed));
+        let full_finite = rng.next_f32_range(-f32::MAX, f32::MAX);
+        assert!(full_finite.is_finite());
+        let inf_bound = rng.next_f32_range(0.0, f32::INFINITY);
+        assert!(!inf_bound.is_nan());
     }
 
     #[test]
