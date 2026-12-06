@@ -4,6 +4,8 @@ members = [
   "crates/xlaxiom-core",
   "crates/xlaxiom-ir",
   "crates/xlaxiom-receipt",
+  "crates/xlaxiom-pjrt-abi",
+  "crates/xlaxiom-bench",
 ]
 
 [workspace.package]
