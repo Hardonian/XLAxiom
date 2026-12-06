@@ -406,7 +406,7 @@ def parse_canonical_json(raw: str | bytes) -> JsonValue:
 
 
 def parse_json_strict(raw: str | bytes) -> JsonValue:
-    """Parse strict JSON allowing whitespace/key reordering while rejecting duplicates and bad escapes."""
+    """Parse strict JSON allowing whitespace/key reordering but rejecting bad escapes."""
     return _StrictJsonParser(_decode_utf8_text(raw), strict_canonical=False).parse()
 
 
@@ -479,7 +479,7 @@ def largest_power_of_two_lt(n: int) -> int:
 
 
 def merkle_root_from_leaf_hashes(leaf_hashes: Sequence[bytes]) -> bytes:
-    """Compute RFC 6962 Merkle root from pre-hashed `0x00 || leaf` digests without odd duplication."""
+    """Compute RFC 6962 Merkle root from `0x00 || leaf` digests without odd duplication."""
     count = len(leaf_hashes)
     if count == 0:
         return hash_empty()
@@ -1030,9 +1030,7 @@ class CompilationReceipt:
         mapping = dict(_ensure_dict(value, ctx))
         raw_hmac = _pop_required(mapping, ctx, "hmac_sha256_tag")
         hmac_tag = (
-            None
-            if raw_hmac is None
-            else _ensure_hash32_hex(raw_hmac, "receipt.hmac_sha256_tag")
+            None if raw_hmac is None else _ensure_hash32_hex(raw_hmac, "receipt.hmac_sha256_tag")
         )
         merkle_root = _ensure_hash32_hex(
             _pop_required(mapping, ctx, "merkle_root"),

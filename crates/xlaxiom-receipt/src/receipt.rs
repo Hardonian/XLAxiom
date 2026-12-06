@@ -608,27 +608,21 @@ impl MerkleInclusionProof {
         for (idx, item) in audit_items.into_iter().enumerate() {
             audit_path.push(expect_hash32(item, &format!("proof.audit_path[{idx}]"))?);
         }
-        let leaf_count_u64 = expect_u64(
-            take_field(&mut map, CTX, "leaf_count")?,
-            "proof.leaf_count",
-        )?;
-        let leaf_count = usize::try_from(leaf_count_u64).map_err(|_| {
-            ReceiptError::JsonTypeMismatch {
+        let leaf_count_u64 =
+            expect_u64(take_field(&mut map, CTX, "leaf_count")?, "proof.leaf_count")?;
+        let leaf_count =
+            usize::try_from(leaf_count_u64).map_err(|_| ReceiptError::JsonTypeMismatch {
                 field: "proof.leaf_count".to_string(),
                 expected: "usize",
-            }
-        })?;
+            })?;
         let leaf_hash = expect_hash32(take_field(&mut map, CTX, "leaf_hash")?, "proof.leaf_hash")?;
-        let leaf_index_u64 = expect_u64(
-            take_field(&mut map, CTX, "leaf_index")?,
-            "proof.leaf_index",
-        )?;
-        let leaf_index = usize::try_from(leaf_index_u64).map_err(|_| {
-            ReceiptError::JsonTypeMismatch {
+        let leaf_index_u64 =
+            expect_u64(take_field(&mut map, CTX, "leaf_index")?, "proof.leaf_index")?;
+        let leaf_index =
+            usize::try_from(leaf_index_u64).map_err(|_| ReceiptError::JsonTypeMismatch {
                 field: "proof.leaf_index".to_string(),
                 expected: "usize",
-            }
-        })?;
+            })?;
         finish_object(map, CTX)?;
 
         Ok(Self {
@@ -1742,7 +1736,10 @@ mod tests {
     #[test]
     fn rejects_policy_flags_missing_hmac_depth_limit_and_proof_json_roundtrip() {
         let key = b"test-key";
-        let unsigned = deterministic_sample_receipt(11, 3, None);
+        let unsigned = deterministic_sample_receipt(12, 3, None);
+        assert!(unsigned.precision_contract.preserve_signed_zero);
+        assert!(unsigned.precision_contract.preserve_nan);
+        assert!(unsigned.precision_contract.preserve_subnormals);
         assert_eq!(unsigned.verify(), Ok(()));
         assert_eq!(
             unsigned.verify_with_hmac(key),
