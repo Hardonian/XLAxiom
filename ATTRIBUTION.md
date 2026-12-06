@@ -1,0 +1,2 @@
+- **OpenXLA Shardy (`openxla/shardy`)** — Apache-2.0: Mesh axis and tensor sharding representation concepts.
+- **CocoIndex (`cocoindex-io/cocoindex`)** — Apache-2.0: Incremental content-addressed dataflow caching pattern.
