@@ -1,0 +1,18 @@
+[package]
+name = "xlaxiom-core"
+description = "Zero-dependency no_std core primitives (SHA-256, IEEE-754 ULP, DType, Shape, PRNG) for XLAxiom."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[features]
+default = ["std"]
+std = []
+
+# Zero third-party dependencies: core + alloc (+ optional std) only.
+[dependencies]
+
+[lints]
+workspace = true
