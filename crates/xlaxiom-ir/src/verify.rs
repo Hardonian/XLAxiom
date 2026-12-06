@@ -133,12 +133,10 @@ pub fn verify_tensor_sharding(
     {
         let mut factor = 1usize;
         for ax in &dim_sharding.axes {
-            let ax_size = mesh
-                .axis_size(ax)
-                .ok_or_else(|| IrError::UnknownMeshAxis {
-                    mesh: mesh.name.clone(),
-                    axis: ax.clone(),
-                })?;
+            let ax_size = mesh.axis_size(ax).ok_or_else(|| IrError::UnknownMeshAxis {
+                mesh: mesh.name.clone(),
+                axis: ax.clone(),
+            })?;
             if !seen_axes.insert(ax.as_str()) {
                 return Err(IrError::DuplicateAxisInSharding {
                     mesh: mesh.name.clone(),

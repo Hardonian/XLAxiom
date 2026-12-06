@@ -85,10 +85,9 @@ pub fn emit_mlir(module: &Module) -> String {
 
     for op in &module.ops {
         let res = lookup_ssa(op.result);
-        let sharding_attr = op
-            .sharding
-            .as_ref()
-            .map_or_else(String::new, |s| format!(" {{sdy.sharding = {}}}", fmt_sharding(s)));
+        let sharding_attr = op.sharding.as_ref().map_or_else(String::new, |s| {
+            format!(" {{sdy.sharding = {}}}", fmt_sharding(s))
+        });
 
         match &op.op {
             OpKind::Constant { value } => {
@@ -404,11 +403,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn peek_byte(&mut self) -> Option<u8> {
-        self.skip_ws_and_comments();
-        self.bytes.get(self.pos).copied()
-    }
-
     fn starts_with(&mut self, prefix: &str) -> bool {
         self.skip_ws_and_comments();
         self.src[self.pos..].starts_with(prefix)
@@ -541,7 +535,9 @@ impl<'a> Parser<'a> {
             return Err(self.err("empty tensor<> type"));
         }
         let parts: Vec<&str> = body.split('x').collect();
-        let dtype_str = *parts.last().ok_or_else(|| self.err("missing tensor dtype"))?;
+        let dtype_str = *parts
+            .last()
+            .ok_or_else(|| self.err("missing tensor dtype"))?;
         let dtype = DType::from_mlir_name(dtype_str)
             .map_err(|_| self.err(format!("unknown tensor dtype {dtype_str:?}")))?;
         let mut dims = Vec::with_capacity(parts.len().saturating_sub(1));
@@ -637,15 +633,21 @@ impl<'a> Parser<'a> {
                 self.expect(",")?;
             }
         }
-        let mut replicated_axes = Vec::new();
-        let mut unreduced_axes = Vec::new();
+        let mut replicated_axes = None;
+        let mut unreduced_axes = None;
         while self.consume_if(",") {
             if self.consume_if("replicated") {
+                if replicated_axes.is_some() {
+                    return Err(self.err("duplicate replicated clause in #sdy.sharding<...>"));
+                }
                 self.expect("=")?;
-                replicated_axes = self.parse_axis_brace_set()?;
+                replicated_axes = Some(self.parse_axis_brace_set()?);
             } else if self.consume_if("unreduced") {
+                if unreduced_axes.is_some() {
+                    return Err(self.err("duplicate unreduced clause in #sdy.sharding<...>"));
+                }
                 self.expect("=")?;
-                unreduced_axes = self.parse_axis_brace_set()?;
+                unreduced_axes = Some(self.parse_axis_brace_set()?);
             } else {
                 return Err(self.err("unexpected field in #sdy.sharding<...>"));
             }
@@ -654,8 +656,8 @@ impl<'a> Parser<'a> {
         Ok(TensorSharding {
             mesh_name,
             dim_shardings,
-            replicated_axes,
-            unreduced_axes,
+            replicated_axes: replicated_axes.unwrap_or_default(),
+            unreduced_axes: unreduced_axes.unwrap_or_default(),
         })
     }
 
@@ -889,6 +891,7 @@ impl<'a> Parser<'a> {
 
         self.expect("(")?;
         let mut ssa_map: BTreeMap<String, ValueId> = BTreeMap::new();
+        let mut type_map: BTreeMap<ValueId, TensorType> = BTreeMap::new();
         let mut seen_ssa: BTreeSet<String> = BTreeSet::new();
         let mut next_id = 0usize;
         let mut inputs = Vec::new();
@@ -905,6 +908,7 @@ impl<'a> Parser<'a> {
                 let id = ValueId(next_id);
                 next_id += 1;
                 ssa_map.insert(ssa, id);
+                type_map.insert(id, ty.clone());
                 inputs.push(ValueArg { id, ty, sharding });
                 if self.consume_if(")") {
                     break;
@@ -938,10 +942,11 @@ impl<'a> Parser<'a> {
             }
             self.expect("=")?;
             let op_name = self.parse_mnemonic()?;
-            let parsed_op = self.parse_operation(&op_name, &ssa_map)?;
+            let parsed_op = self.parse_operation(&op_name, &ssa_map, &type_map)?;
             let id = ValueId(next_id);
             next_id += 1;
             ssa_map.insert(res_ssa, id);
+            type_map.insert(id, parsed_op.1.clone());
             ops.push(Operation {
                 result: id,
                 op: parsed_op.0,
@@ -984,7 +989,7 @@ impl<'a> Parser<'a> {
                 .find(|a| a.id == out_id)
                 .map(|a| &a.ty)
                 .or_else(|| ops.iter().find(|o| o.result == out_id).map(|o| &o.ty))
-                .ok_or_else(|| IrError::UndefinedValueId(out_id))?;
+                .ok_or(IrError::UndefinedValueId(out_id))?;
             if actual_ty != expected_ty {
                 return Err(IrError::TypeMismatch {
                     context: "func.return",
@@ -1023,7 +1028,19 @@ impl<'a> Parser<'a> {
         &mut self,
         op_name: &str,
         ssa_map: &BTreeMap<String, ValueId>,
+        type_map: &BTreeMap<ValueId, TensorType>,
     ) -> Result<(OpKind, TensorType, Option<TensorSharding>), IrError> {
+        let check_in_ty = |id: ValueId, parsed: &TensorType| -> Result<(), IrError> {
+            let actual = &type_map[&id];
+            if actual != parsed {
+                return Err(IrError::TypeMismatch {
+                    context: "MLIR operand signature",
+                    expected: actual.to_string(),
+                    actual: parsed.to_string(),
+                });
+            }
+            Ok(())
+        };
         match op_name {
             "stablehlo.constant" => {
                 let (tokens, is_splat) = self.parse_dense_tokens()?;
@@ -1063,18 +1080,15 @@ impl<'a> Parser<'a> {
                 let sharding = self.parse_optional_sharding_dict()?;
                 self.expect(":")?;
                 self.expect("(")?;
-                let _in_ty = self.parse_tensor_type()?;
+                let in_ty = self.parse_tensor_type()?;
+                check_in_ty(input, &in_ty)?;
                 self.expect(")")?;
                 self.expect("->")?;
                 let ty = self.parse_tensor_type()?;
                 Ok((OpKind::Convert { input }, ty, sharding))
             }
-            "stablehlo.add"
-            | "stablehlo.subtract"
-            | "stablehlo.multiply"
-            | "stablehlo.divide"
-            | "stablehlo.maximum"
-            | "stablehlo.minimum" => {
+            "stablehlo.add" | "stablehlo.subtract" | "stablehlo.multiply" | "stablehlo.divide"
+            | "stablehlo.maximum" | "stablehlo.minimum" => {
                 let lhs = self.lookup_operand(ssa_map)?;
                 self.expect(",")?;
                 let rhs = self.lookup_operand(ssa_map)?;
@@ -1101,7 +1115,8 @@ impl<'a> Parser<'a> {
                 let sharding = self.parse_optional_sharding_dict()?;
                 self.expect(":")?;
                 self.expect("(")?;
-                let _in_ty = self.parse_tensor_type()?;
+                let in_ty = self.parse_tensor_type()?;
+                check_in_ty(input, &in_ty)?;
                 self.expect(")")?;
                 self.expect("->")?;
                 let ty = self.parse_tensor_type()?;
@@ -1119,7 +1134,8 @@ impl<'a> Parser<'a> {
                 let sharding = self.parse_optional_sharding_dict()?;
                 self.expect(":")?;
                 self.expect("(")?;
-                let _in_ty = self.parse_tensor_type()?;
+                let in_ty = self.parse_tensor_type()?;
+                check_in_ty(input, &in_ty)?;
                 self.expect(")")?;
                 self.expect("->")?;
                 let ty = self.parse_tensor_type()?;
@@ -1134,7 +1150,8 @@ impl<'a> Parser<'a> {
                 let sharding = self.parse_optional_sharding_dict()?;
                 self.expect(":")?;
                 self.expect("(")?;
-                let _in_ty = self.parse_tensor_type()?;
+                let in_ty = self.parse_tensor_type()?;
+                check_in_ty(input, &in_ty)?;
                 self.expect(")")?;
                 self.expect("->")?;
                 let ty = self.parse_tensor_type()?;
@@ -1163,9 +1180,11 @@ impl<'a> Parser<'a> {
                 let sharding = self.parse_optional_sharding_dict()?;
                 self.expect(":")?;
                 self.expect("(")?;
-                let _lhs_ty = self.parse_tensor_type()?;
+                let lhs_ty = self.parse_tensor_type()?;
+                check_in_ty(lhs, &lhs_ty)?;
                 self.expect(",")?;
-                let _rhs_ty = self.parse_tensor_type()?;
+                let rhs_ty = self.parse_tensor_type()?;
+                check_in_ty(rhs, &rhs_ty)?;
                 self.expect(")")?;
                 self.expect("->")?;
                 let ty = self.parse_tensor_type()?;
@@ -1193,19 +1212,27 @@ impl<'a> Parser<'a> {
                 let sharding = self.parse_optional_sharding_dict()?;
                 self.expect(":")?;
                 self.expect("(")?;
-                let _in_ty = self.parse_tensor_type()?;
+                let in_ty = self.parse_tensor_type()?;
+                check_in_ty(input, &in_ty)?;
                 self.expect(")")?;
                 self.expect("->")?;
                 let ty = self.parse_tensor_type()?;
+                let expected_scalar = TensorType::scalar(ty.dtype);
                 self.expect("reducer")?;
                 self.expect("(")?;
                 let arg_a = self.parse_ssa_name()?;
                 self.expect(":")?;
-                let _a_ty = self.parse_tensor_type()?;
+                let a_ty = self.parse_tensor_type()?;
+                if a_ty != expected_scalar {
+                    return Err(self.err("reducer arg_a type must match scalar element type"));
+                }
                 self.expect(",")?;
                 let arg_b = self.parse_ssa_name()?;
                 self.expect(":")?;
-                let _b_ty = self.parse_tensor_type()?;
+                let b_ty = self.parse_tensor_type()?;
+                if b_ty != expected_scalar {
+                    return Err(self.err("reducer arg_b type must match scalar element type"));
+                }
                 self.expect(")")?;
                 self.expect("{")?;
                 let red_res = self.parse_ssa_name()?;
@@ -1225,14 +1252,20 @@ impl<'a> Parser<'a> {
                     return Err(self.err("reducer body must apply combiner to reducer args"));
                 }
                 self.expect(":")?;
-                let _r_ty = self.parse_tensor_type()?;
+                let r_ty = self.parse_tensor_type()?;
+                if r_ty != expected_scalar {
+                    return Err(self.err("reducer op type must match scalar element type"));
+                }
                 self.expect("stablehlo.return")?;
                 let ret_red = self.parse_ssa_name()?;
                 if ret_red != red_res {
                     return Err(self.err("stablehlo.return must return reducer result"));
                 }
                 self.expect(":")?;
-                let _ret_ty = self.parse_tensor_type()?;
+                let ret_ty = self.parse_tensor_type()?;
+                if ret_ty != expected_scalar {
+                    return Err(self.err("reducer return type must match scalar element type"));
+                }
                 self.expect("}")?;
                 Ok((
                     OpKind::Reduce {

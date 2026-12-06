@@ -212,12 +212,10 @@ impl DimSharding {
     pub fn factor(&self, mesh: &SdyMesh) -> Result<usize, IrError> {
         let mut factor = 1usize;
         for ax in &self.axes {
-            let sz = mesh
-                .axis_size(ax)
-                .ok_or_else(|| IrError::UnknownMeshAxis {
-                    mesh: mesh.name.clone(),
-                    axis: ax.clone(),
-                })?;
+            let sz = mesh.axis_size(ax).ok_or_else(|| IrError::UnknownMeshAxis {
+                mesh: mesh.name.clone(),
+                axis: ax.clone(),
+            })?;
             factor = factor
                 .checked_mul(sz)
                 .ok_or_else(|| IrError::MeshOverflow(mesh.name.clone()))?;
