@@ -1,4 +1,4 @@
-name: Hardonian Standard CI
+name: Hardonian Enterprise CI
 on: [push, pull_request]
 jobs:
   spdx-audit:
@@ -7,3 +7,5 @@ jobs:
     uses: Hardonian/.github/.github/workflows/reusable-ts-strict.yml@main
   rust-check:
     uses: Hardonian/.github/.github/workflows/reusable-rust-check.yml@main
+  sbom-security:
+    uses: Hardonian/.github/.github/workflows/reusable-sbom-security.yml@main
