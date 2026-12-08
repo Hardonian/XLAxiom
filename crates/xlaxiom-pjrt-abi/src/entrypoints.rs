@@ -395,47 +395,62 @@ pub unsafe extern "C" fn xlaxiom_pjrt_buffer_to_host(
     args: *mut PJRT_Buffer_ToHostBuffer_Args,
 ) -> PJRT_Error_Code {
     ffi_firewall(|| {
-        let args_raw = args;
-        // SAFETY: Caller guarantees `args` is null or a valid `PJRT_Buffer_ToHostBuffer_Args`.
-        let args =
-            unsafe { validate_args_ptr(args_raw, size_of::<PJRT_Buffer_ToHostBuffer_Args>()) }?;
-        if !args.src.is_null()
+        let args_raw = args.cast_const();
+        let (src_raw, dst_raw, dst_size) = {
+            // SAFETY: Caller guarantees `args` is null or a valid `PJRT_Buffer_ToHostBuffer_Args`.
+            let args_ro = unsafe {
+                validate_args_const_ptr(args_raw, size_of::<PJRT_Buffer_ToHostBuffer_Args>())
+            }?;
+            (args_ro.src, args_ro.dst, args_ro.dst_size)
+        };
+        if !src_raw.is_null()
             && !ranges_are_disjoint(
                 args_raw.cast::<u8>(),
                 size_of::<PJRT_Buffer_ToHostBuffer_Args>(),
-                args.src.cast::<u8>(),
+                src_raw.cast::<u8>(),
                 size_of::<PJRT_Buffer>(),
             )
         {
             return Err(PJRT_Error_Code::InvalidArgument);
         }
-        // SAFETY: Caller guarantees `args.src` is null or a live `PJRT_Buffer`.
-        let src = unsafe { validate_args_const_ptr(args.src, size_of::<PJRT_Buffer>()) }?;
+        let (buf_type, rank, dims, data, src_byte_len) = {
+            // SAFETY: `src_raw` is checked disjoint from `args_raw` and guaranteed null or a live `PJRT_Buffer`.
+            let src = unsafe { validate_args_const_ptr(src_raw, size_of::<PJRT_Buffer>()) }?;
+            (src.buffer_type, src.rank, src.dims, src.data, src.byte_len)
+        };
         let buf_ty =
-            PJRT_Buffer_Type::from_u32(src.buffer_type).ok_or(PJRT_Error_Code::InvalidArgument)?;
+            PJRT_Buffer_Type::from_u32(buf_type).ok_or(PJRT_Error_Code::InvalidArgument)?;
         let dtype = buf_ty.to_dtype()?;
-        let byte_len = checked_dims_byte_len(src.dims(), dtype)?;
-        if byte_len != src.byte_len || args.dst_size < byte_len {
+        if rank > PJRT_MAX_RANK {
             return Err(PJRT_Error_Code::InvalidArgument);
         }
-        validate_ptrs_byte_len(src.data, args.dst, byte_len, dtype)?;
+        let byte_len = checked_dims_byte_len(&dims[..rank], dtype)?;
+        if byte_len != src_byte_len || dst_size < byte_len {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
+        validate_ptrs_byte_len(data, dst_raw, byte_len, dtype)?;
         if !ranges_are_disjoint(
             args_raw.cast::<u8>(),
             size_of::<PJRT_Buffer_ToHostBuffer_Args>(),
-            args.dst.cast_const(),
+            data,
             byte_len,
         ) || !ranges_are_disjoint(
-            args.src.cast::<u8>(),
+            args_raw.cast::<u8>(),
+            size_of::<PJRT_Buffer_ToHostBuffer_Args>(),
+            dst_raw.cast_const(),
+            byte_len,
+        ) || !ranges_are_disjoint(
+            src_raw.cast::<u8>(),
             size_of::<PJRT_Buffer>(),
-            args.dst.cast_const(),
+            dst_raw.cast_const(),
             byte_len,
         ) {
             return Err(PJRT_Error_Code::InvalidArgument);
         }
         // SAFETY: `validate_ptrs_byte_len` verified non-null, alignment, and non-overlapping bounds
-        // for `byte_len` bytes, and `args.dst_size >= byte_len`.
+        // for `byte_len` bytes, `dst_size >= byte_len`, and `args_raw`/`src_raw` are disjoint.
         unsafe {
-            core::ptr::copy_nonoverlapping(src.data, args.dst, byte_len);
+            core::ptr::copy_nonoverlapping(data, dst_raw, byte_len);
         }
         Ok(())
     })
@@ -495,56 +510,83 @@ pub unsafe extern "C" fn xlaxiom_pjrt_program_compile(
 ) -> PJRT_Error_Code {
     ffi_firewall(|| {
         let args_raw = args;
-        // SAFETY: Caller guarantees `args` is null or a valid `PJRT_Program_Compile_Args`.
-        let args = unsafe { validate_args_ptr(args_raw, size_of::<PJRT_Program_Compile_Args>()) }?;
-        if !args.client.is_null()
+        let (client_raw, code_ptr, code_size) = {
+            // SAFETY: Caller guarantees `args` is null or a valid `PJRT_Program_Compile_Args`.
+            let args_ro = unsafe {
+                validate_args_const_ptr(
+                    args_raw.cast_const(),
+                    size_of::<PJRT_Program_Compile_Args>(),
+                )
+            }?;
+            (
+                args_ro.client,
+                args_ro.program_code,
+                args_ro.program_code_size,
+            )
+        };
+        if !client_raw.is_null()
             && !ranges_are_disjoint(
-                args_raw.cast::<u8>(),
+                args_raw.cast::<u8>().cast_const(),
                 size_of::<PJRT_Program_Compile_Args>(),
-                args.client.cast::<u8>(),
+                client_raw.cast::<u8>().cast_const(),
                 size_of::<PJRT_Client>(),
             )
         {
             return Err(PJRT_Error_Code::InvalidArgument);
         }
-        // SAFETY: Caller guarantees `args.client` is null or a live `PJRT_Client`.
-        let _client = unsafe { validate_args_ptr(args.client, size_of::<PJRT_Client>()) }?;
-        if args.program_code_size == 0 {
+        {
+            // SAFETY: `client_raw` is checked disjoint from `args_raw` and guaranteed null or a live `PJRT_Client`.
+            let _client = unsafe {
+                validate_args_const_ptr(client_raw.cast_const(), size_of::<PJRT_Client>())
+            }?;
+        }
+        if code_size == 0 {
             return Err(PJRT_Error_Code::InvalidArgument);
         }
-        let code_len = validate_raw_slice_bounds(args.program_code, args.program_code_size)?;
+        let code_len = validate_raw_slice_bounds(code_ptr, code_size)?;
         if !ranges_are_disjoint(
-            args_raw.cast::<u8>(),
+            args_raw.cast::<u8>().cast_const(),
             size_of::<PJRT_Program_Compile_Args>(),
-            args.program_code,
+            code_ptr,
+            code_len,
+        ) || !ranges_are_disjoint(
+            client_raw.cast::<u8>().cast_const(),
+            size_of::<PJRT_Client>(),
+            code_ptr,
             code_len,
         ) {
             return Err(PJRT_Error_Code::InvalidArgument);
         }
-        // SAFETY: Caller guarantees `args.program_code` is valid for `args.program_code_size` bytes.
-        let code_bytes = unsafe { validate_slice_ptr(args.program_code, args.program_code_size) }?;
 
         #[cfg(not(feature = "std"))]
         {
-            let _ = code_bytes;
+            // SAFETY: `code_ptr` passed `validate_raw_slice_bounds` and disjointness checks.
+            let _code_bytes = unsafe { validate_slice_ptr(code_ptr, code_size) }?;
             Err(PJRT_Error_Code::Unimplemented)
         }
 
         #[cfg(feature = "std")]
         {
-            let mlir_text =
-                core::str::from_utf8(code_bytes).map_err(|_| PJRT_Error_Code::InvalidArgument)?;
-            let payload = compile_mlir_and_seal(mlir_text)?;
-            let receipt_sha256 = payload.receipt_sha256;
-            let payload_raw = Box::into_raw(Box::new(payload)).cast::<c_void>();
-            let exec = Box::new(PJRT_LoadedExecutable {
-                struct_size: size_of::<PJRT_LoadedExecutable>(),
-                receipt_sha256,
-                has_receipt: true,
-                owned_on_heap: true,
-                payload: payload_raw,
-            });
-            args.executable = Box::into_raw(exec);
+            let exec_ptr = {
+                // SAFETY: `code_ptr` passed `validate_raw_slice_bounds` and disjointness checks.
+                let code_bytes = unsafe { validate_slice_ptr(code_ptr, code_size) }?;
+                let mlir_text = core::str::from_utf8(code_bytes)
+                    .map_err(|_| PJRT_Error_Code::InvalidArgument)?;
+                let payload = compile_mlir_and_seal(mlir_text)?;
+                let receipt_sha256 = payload.receipt_sha256;
+                let payload_raw = Box::into_raw(Box::new(payload)).cast::<c_void>();
+                Box::into_raw(Box::new(PJRT_LoadedExecutable {
+                    struct_size: size_of::<PJRT_LoadedExecutable>(),
+                    receipt_sha256,
+                    has_receipt: true,
+                    owned_on_heap: true,
+                    payload: payload_raw,
+                }))
+            };
+            // SAFETY: `args_raw` was validated above and is disjoint from `client_raw` and `code_ptr`.
+            let args_mut =
+                unsafe { validate_args_ptr(args_raw, size_of::<PJRT_Program_Compile_Args>()) }?;
+            args_mut.executable = exec_ptr;
             Ok(())
         }
     })
@@ -560,16 +602,40 @@ pub unsafe extern "C" fn xlaxiom_pjrt_executable_receipt_digest(
     args: *mut PJRT_Executable_Receipt_Args,
 ) -> PJRT_Error_Code {
     ffi_firewall(|| {
-        // SAFETY: Caller guarantees `args` is null or a valid `PJRT_Executable_Receipt_Args`.
-        let args = unsafe { validate_args_ptr(args, size_of::<PJRT_Executable_Receipt_Args>()) }?;
-        // SAFETY: Caller guarantees `args.executable` is null or a live `PJRT_LoadedExecutable`.
-        let exec = unsafe {
-            validate_args_const_ptr(args.executable, size_of::<PJRT_LoadedExecutable>())
-        }?;
-        if !exec.has_receipt {
+        let args_raw = args;
+        let exec_raw = {
+            // SAFETY: Caller guarantees `args` is null or a valid `PJRT_Executable_Receipt_Args`.
+            let args_ro = unsafe {
+                validate_args_const_ptr(
+                    args_raw.cast_const(),
+                    size_of::<PJRT_Executable_Receipt_Args>(),
+                )
+            }?;
+            args_ro.executable
+        };
+        if !exec_raw.is_null()
+            && !ranges_are_disjoint(
+                args_raw.cast::<u8>().cast_const(),
+                size_of::<PJRT_Executable_Receipt_Args>(),
+                exec_raw.cast::<u8>(),
+                size_of::<PJRT_LoadedExecutable>(),
+            )
+        {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
+        let (has_receipt, receipt_sha256) = {
+            // SAFETY: `exec_raw` is checked disjoint from `args_raw` and guaranteed null or a live `PJRT_LoadedExecutable`.
+            let exec =
+                unsafe { validate_args_const_ptr(exec_raw, size_of::<PJRT_LoadedExecutable>()) }?;
+            (exec.has_receipt, exec.receipt_sha256)
+        };
+        if !has_receipt {
             return Err(PJRT_Error_Code::NotFound);
         }
-        args.digest_out = exec.receipt_sha256;
+        // SAFETY: `args_raw` was validated above and is strictly disjoint from `exec_raw`.
+        let args_mut =
+            unsafe { validate_args_ptr(args_raw, size_of::<PJRT_Executable_Receipt_Args>()) }?;
+        args_mut.digest_out = receipt_sha256;
         Ok(())
     })
 }
@@ -1017,6 +1083,20 @@ fn execute_plan_in_bump_inner(
 
 #[cfg(feature = "std")]
 fn execute_plan_on_heap(
+    plan: &CompiledPlan,
+    in_buf_ptrs: &[*const PJRT_Buffer],
+    out_buf_ptrs: &mut [*mut PJRT_Buffer],
+) -> Result<(), PJRT_Error_Code> {
+    out_buf_ptrs.fill(core::ptr::null_mut());
+    let res = execute_plan_on_heap_inner(plan, in_buf_ptrs, out_buf_ptrs);
+    if res.is_err() {
+        out_buf_ptrs.fill(core::ptr::null_mut());
+    }
+    res
+}
+
+#[cfg(feature = "std")]
+fn execute_plan_on_heap_inner(
     plan: &CompiledPlan,
     in_buf_ptrs: &[*const PJRT_Buffer],
     out_buf_ptrs: &mut [*mut PJRT_Buffer],

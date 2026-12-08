@@ -129,8 +129,13 @@ impl<'a> SafePjrtClient<'a> {
         dims: &[usize],
     ) -> Result<SafePjrtBuffer<'b>, PJRT_Error_Code> {
         let raw_bytes =
-            // SAFETY: `[f32]` is a contiguous slice of `data.len() * 4` aligned bytes.
-            unsafe { core::slice::from_raw_parts(data.as_ptr().cast::<u8>(), data.len() * 4) };
+            // SAFETY: `[f32]` is a contiguous slice of `core::mem::size_of_val(data)` aligned bytes.
+            unsafe {
+                core::slice::from_raw_parts(
+                    data.as_ptr().cast::<u8>(),
+                    core::mem::size_of_val(data),
+                )
+            };
         self.buffer_from_bytes(raw_bytes, DType::F32, dims)
     }
 
@@ -224,9 +229,12 @@ impl<'a> SafePjrtClient<'a> {
         sram_scratch: Option<&mut [u8]>,
     ) -> Result<SramExecuteMetrics, PJRT_Error_Code> {
         let raw_bytes =
-            // SAFETY: `[f32]` is a contiguous slice of `input_f32.len() * 4` aligned bytes.
+            // SAFETY: `[f32]` is a contiguous slice of `core::mem::size_of_val(input_f32)` aligned bytes.
             unsafe {
-                core::slice::from_raw_parts(input_f32.as_ptr().cast::<u8>(), input_f32.len() * 4)
+                core::slice::from_raw_parts(
+                    input_f32.as_ptr().cast::<u8>(),
+                    core::mem::size_of_val(input_f32),
+                )
             };
         let in_guard = OwnedBufGuard(self.alloc_raw_buffer(raw_bytes, DType::F32, input_dims)?);
         let arg_list: [*const PJRT_Buffer; 1] = [in_guard.0];

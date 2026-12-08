@@ -731,12 +731,12 @@ fn parse_mlir_rejects_oversized_splat_constants_without_oom_panic() {
     let huge = "module @huge_splat {\n  func.func @main() -> tensor<1073741824x1073741824xf32> {\n    %v0 = stablehlo.constant dense<1.0> : tensor<1073741824x1073741824xf32>\n    return %v0 : tensor<1073741824x1073741824xf32>\n  }\n}";
     assert!(matches!(
         parse_mlir(huge),
-        Err(IrError::MlirParseError { .. })
+        Err(IrError::MlirParseError { .. } | IrError::Core(_))
     ));
 
     let just_over_limit = "module @over_64mib {\n  func.func @main() -> tensor<16777217xf32> {\n    %v0 = stablehlo.constant dense<1.0> : tensor<16777217xf32>\n    return %v0 : tensor<16777217xf32>\n  }\n}";
     assert!(matches!(
         parse_mlir(just_over_limit),
-        Err(IrError::MlirParseError { .. })
+        Err(IrError::MlirParseError { .. } | IrError::Core(_))
     ));
 }

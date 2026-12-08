@@ -1045,6 +1045,118 @@ fn surface3_invalid_abi_pointers_misalignment_truncation_overlap_and_fail_closed
         PJRT_Error_Code::InvalidArgument
     );
 
+    // Overlapping `PJRT_Buffer_ToHostBuffer_Args` and `src.data` inside SRAM (both exact start
+    // overlap and partial byte overlap) must fail closed before `copy_nonoverlapping`.
+    let mut host_dst_overlap = [0.0_f32; 4];
+    let overlap_to_args_ptr = sram_payload_ptr.cast::<PJRT_Buffer_ToHostBuffer_Args>();
+    let partial_to_args_ptr = sram_payload_ptr
+        .wrapping_byte_add(align_of::<PJRT_Buffer_ToHostBuffer_Args>())
+        .cast::<PJRT_Buffer_ToHostBuffer_Args>();
+    // SAFETY: `overlap_to_args_ptr` is aligned within 2048-byte `readback_pool` after `PJRT_Buffer` header.
+    unsafe {
+        core::ptr::write(
+            overlap_to_args_ptr,
+            PJRT_Buffer_ToHostBuffer_Args {
+                struct_size: size_of::<PJRT_Buffer_ToHostBuffer_Args>(),
+                src: rb_from_args.buffer,
+                dst: host_dst_overlap.as_mut_ptr().cast::<u8>(),
+                dst_size: core::mem::size_of_val(&host_dst_overlap),
+            },
+        );
+    }
+    // SAFETY: Overlapping `args` and `src.data` rejected cleanly with `InvalidArgument`.
+    assert_eq!(
+        unsafe { xlaxiom_pjrt_buffer_to_host(overlap_to_args_ptr) },
+        PJRT_Error_Code::InvalidArgument
+    );
+    // SAFETY: `partial_to_args_ptr` is aligned within `readback_pool`, partially overlapping `src.data`.
+    unsafe {
+        core::ptr::write(
+            partial_to_args_ptr,
+            PJRT_Buffer_ToHostBuffer_Args {
+                struct_size: size_of::<PJRT_Buffer_ToHostBuffer_Args>(),
+                src: rb_from_args.buffer,
+                dst: host_dst_overlap.as_mut_ptr().cast::<u8>(),
+                dst_size: core::mem::size_of_val(&host_dst_overlap),
+            },
+        );
+    }
+    // SAFETY: Partial overlap between `args` and `src.data` rejected cleanly with `InvalidArgument`.
+    assert_eq!(
+        unsafe { xlaxiom_pjrt_buffer_to_host(partial_to_args_ptr) },
+        PJRT_Error_Code::InvalidArgument
+    );
+
+    // Overlapping `PJRT_Executable_Receipt_Args` and `args.executable` (both orders) must fail
+    // closed with `InvalidArgument` before forming `&mut` or borrowing `executable`.
+    let mut shared_receipt = Aligned64([0u8; 256]);
+    let shared_receipt_raw = core::ptr::addr_of_mut!(shared_receipt.0).cast::<u8>();
+    let overlap_args_first = shared_receipt_raw.cast::<PJRT_Executable_Receipt_Args>();
+    let overlap_exec_second = shared_receipt_raw
+        .wrapping_byte_add(2 * size_of::<usize>())
+        .cast::<PJRT_LoadedExecutable>();
+    let mut overlap_exec = PJRT_LoadedExecutable::empty();
+    overlap_exec.has_receipt = true;
+    overlap_exec.receipt_sha256 = [0xAB; 32];
+    // SAFETY: Both structs fit cleanly and aligned inside 256-byte `shared_receipt`, overlapping at `digest_out`.
+    unsafe {
+        core::ptr::write(
+            overlap_args_first,
+            PJRT_Executable_Receipt_Args::new(overlap_exec_second),
+        );
+        core::ptr::write(overlap_exec_second, overlap_exec);
+    }
+    // SAFETY: Overlapping `args` and `args.executable` rejected cleanly with `InvalidArgument`.
+    assert_eq!(
+        unsafe { xlaxiom_pjrt_executable_receipt_digest(overlap_args_first) },
+        PJRT_Error_Code::InvalidArgument
+    );
+
+    let mut overlap_exec_first_val = PJRT_LoadedExecutable::empty();
+    overlap_exec_first_val.has_receipt = true;
+    overlap_exec_first_val.receipt_sha256 = [0xCD; 32];
+    let overlap_exec_first = shared_receipt_raw.cast::<PJRT_LoadedExecutable>();
+    let overlap_args_second = shared_receipt_raw
+        .wrapping_byte_add(2 * size_of::<usize>())
+        .cast::<PJRT_Executable_Receipt_Args>();
+    // SAFETY: Both structs fit cleanly and aligned inside 256-byte `shared_receipt`, with `args` overlapping `exec.receipt_sha256`.
+    unsafe {
+        core::ptr::write(overlap_exec_first, overlap_exec_first_val);
+        core::ptr::write(
+            overlap_args_second,
+            PJRT_Executable_Receipt_Args::new(overlap_exec_first),
+        );
+    }
+    // SAFETY: Overlapping `args` and `args.executable` rejected cleanly with `InvalidArgument`.
+    assert_eq!(
+        unsafe { xlaxiom_pjrt_executable_receipt_digest(overlap_args_second) },
+        PJRT_Error_Code::InvalidArgument
+    );
+
+    // Overlapping `PJRT_Program_Compile_Args` and `program_code` / `client` rejected cleanly.
+    let mut shared_compile = Aligned64([0u8; 256]);
+    let shared_compile_raw = core::ptr::addr_of_mut!(shared_compile.0).cast::<u8>();
+    let overlap_compile_args = shared_compile_raw.cast::<PJRT_Program_Compile_Args>();
+    let overlap_code_ptr = shared_compile_raw.wrapping_byte_add(16);
+    // SAFETY: Aligned `PJRT_Program_Compile_Args` within `shared_compile` overlapping `program_code`.
+    unsafe {
+        core::ptr::write(
+            overlap_compile_args,
+            PJRT_Program_Compile_Args {
+                struct_size: size_of::<PJRT_Program_Compile_Args>(),
+                client: cli_args.client,
+                program_code: overlap_code_ptr,
+                program_code_size: 16,
+                executable: core::ptr::null_mut(),
+            },
+        );
+    }
+    // SAFETY: Overlapping `args` and `program_code` rejected cleanly with `InvalidArgument`.
+    assert_eq!(
+        unsafe { xlaxiom_pjrt_program_compile(overlap_compile_args) },
+        PJRT_Error_Code::InvalidArgument
+    );
+
     // SAFETY: Clean up SRAM buffer, heap buffer, and both clients.
     unsafe {
         assert_eq!(
