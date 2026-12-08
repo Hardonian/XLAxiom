@@ -1,0 +1,18 @@
+[package]
+name = "xlaxiom-bench"
+description = "Deterministic compiler, cryptographic receipt, and PJRT SRAM benchmark gate for XLAxiom."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+# Zero third-party dependencies: workspace crates and std only.
+[dependencies]
+xlaxiom-core = { path = "../xlaxiom-core" }
+xlaxiom-ir = { path = "../xlaxiom-ir" }
+xlaxiom-receipt = { path = "../xlaxiom-receipt" }
+xlaxiom-pjrt-abi = { path = "../xlaxiom-pjrt-abi" }
+
+[lints]
+workspace = true
