@@ -19,8 +19,8 @@ use crate::abi::{
 use crate::sram::RawSramBump;
 use crate::validate::{
     checked_dims_byte_len, ffi_firewall, ranges_are_disjoint, validate_args_const_ptr,
-    validate_args_ptr, validate_mut_slice_ptr, validate_ptrs_byte_len, validate_single_host_buffer,
-    validate_slice_ptr,
+    validate_args_ptr, validate_mut_slice_ptr, validate_ptrs_byte_len, validate_raw_slice_bounds,
+    validate_single_host_buffer, validate_slice_ptr,
 };
 
 #[cfg(feature = "std")]
@@ -72,8 +72,9 @@ pub unsafe extern "C" fn xlaxiom_pjrt_client_create(
     args: *mut PJRT_Client_Create_Args,
 ) -> PJRT_Error_Code {
     ffi_firewall(|| {
+        let args_raw = args;
         // SAFETY: Caller of `xlaxiom_pjrt_client_create` guarantees `args` is null or valid.
-        let args = unsafe { validate_args_ptr(args, size_of::<PJRT_Client_Create_Args>()) }?;
+        let args = unsafe { validate_args_ptr(args_raw, size_of::<PJRT_Client_Create_Args>()) }?;
         let platform = PJRT_Platform_Kind::from_u32(args.platform_kind)
             .ok_or(PJRT_Error_Code::InvalidArgument)?;
         match platform {
@@ -83,8 +84,10 @@ pub unsafe extern "C" fn xlaxiom_pjrt_client_create(
             }
         }
 
-        if args.sram_buffer.is_null() {
-            if args.sram_size != 0 {
+        let sram_raw = args.sram_buffer;
+        let sram_size = args.sram_size;
+        if sram_raw.is_null() {
+            if sram_size != 0 {
                 return Err(PJRT_Error_Code::InvalidArgument);
             }
             let client = Box::new(PJRT_Client {
@@ -103,8 +106,22 @@ pub unsafe extern "C" fn xlaxiom_pjrt_client_create(
             return Ok(());
         }
 
-        // SAFETY: Caller guarantees non-null `sram_buffer` is valid for `sram_size` writable bytes.
-        let sram_slice = unsafe { validate_mut_slice_ptr(args.sram_buffer, args.sram_size) }?;
+        validate_raw_slice_bounds(sram_raw.cast_const(), sram_size)?;
+        if sram_size == 0 {
+            return Err(PJRT_Error_Code::ResourceExhausted);
+        }
+        if !ranges_are_disjoint(
+            args_raw.cast::<u8>(),
+            size_of::<PJRT_Client_Create_Args>(),
+            sram_raw.cast_const(),
+            sram_size,
+        ) {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
+
+        // SAFETY: Caller guarantees non-null `sram_buffer` is valid for `sram_size` writable bytes,
+        // checked above as `<= isize::MAX` and disjoint from `args_raw`.
+        let sram_slice = unsafe { validate_mut_slice_ptr(sram_raw, sram_size) }?;
         if sram_slice.is_empty() {
             return Err(PJRT_Error_Code::ResourceExhausted);
         }
@@ -189,11 +206,23 @@ pub unsafe extern "C" fn xlaxiom_pjrt_buffer_from_host(
     args: *mut PJRT_Buffer_FromHostBuffer_Args,
 ) -> PJRT_Error_Code {
     ffi_firewall(|| {
+        let args_raw = args;
         // SAFETY: Caller guarantees `args` is null or a valid `PJRT_Buffer_FromHostBuffer_Args`.
         let args =
-            unsafe { validate_args_ptr(args, size_of::<PJRT_Buffer_FromHostBuffer_Args>()) }?;
+            unsafe { validate_args_ptr(args_raw, size_of::<PJRT_Buffer_FromHostBuffer_Args>()) }?;
+        let client_raw = args.client;
+        if !client_raw.is_null()
+            && !ranges_are_disjoint(
+                args_raw.cast::<u8>(),
+                size_of::<PJRT_Buffer_FromHostBuffer_Args>(),
+                client_raw.cast::<u8>(),
+                size_of::<PJRT_Client>(),
+            )
+        {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
         // SAFETY: Caller guarantees `args.client` is null or a live `PJRT_Client`.
-        let client = unsafe { validate_args_ptr(args.client, size_of::<PJRT_Client>()) }?;
+        let client = unsafe { validate_args_ptr(client_raw, size_of::<PJRT_Client>()) }?;
 
         let buf_ty =
             PJRT_Buffer_Type::from_u32(args.buffer_type).ok_or(PJRT_Error_Code::InvalidArgument)?;
@@ -201,10 +230,39 @@ pub unsafe extern "C" fn xlaxiom_pjrt_buffer_from_host(
         if args.num_dims > PJRT_MAX_RANK {
             return Err(PJRT_Error_Code::InvalidArgument);
         }
+        let dims_bytes = validate_raw_slice_bounds(args.dims, args.num_dims)?;
+        if args.num_dims > 0
+            && (!ranges_are_disjoint(
+                args_raw.cast::<u8>(),
+                size_of::<PJRT_Buffer_FromHostBuffer_Args>(),
+                args.dims.cast::<u8>(),
+                dims_bytes,
+            ) || !ranges_are_disjoint(
+                client_raw.cast::<u8>(),
+                size_of::<PJRT_Client>(),
+                args.dims.cast::<u8>(),
+                dims_bytes,
+            ))
+        {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
         // SAFETY: Caller guarantees `args.dims` is valid for `args.num_dims` `usize` elements when `num_dims > 0`.
         let dims_slice = unsafe { validate_slice_ptr(args.dims, args.num_dims) }?;
         let byte_len = checked_dims_byte_len(dims_slice, dtype)?;
         validate_single_host_buffer(args.data, byte_len, dtype)?;
+        if !ranges_are_disjoint(
+            args_raw.cast::<u8>(),
+            size_of::<PJRT_Buffer_FromHostBuffer_Args>(),
+            args.data,
+            byte_len,
+        ) || !ranges_are_disjoint(
+            client_raw.cast::<u8>(),
+            size_of::<PJRT_Client>(),
+            args.data,
+            byte_len,
+        ) {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
 
         let mut dims_arr = [0usize; PJRT_MAX_RANK];
         dims_arr[..dims_slice.len()].copy_from_slice(dims_slice);
@@ -215,7 +273,19 @@ pub unsafe extern "C" fn xlaxiom_pjrt_buffer_from_host(
                 byte_len,
                 client.arena_base,
                 client.arena_capacity,
-            ) {
+            ) || !ranges_are_disjoint(
+                args_raw.cast::<u8>(),
+                size_of::<PJRT_Buffer_FromHostBuffer_Args>(),
+                client.arena_base,
+                client.arena_capacity,
+            ) || (args.num_dims > 0
+                && !ranges_are_disjoint(
+                    args.dims.cast::<u8>(),
+                    dims_bytes,
+                    client.arena_base,
+                    client.arena_capacity,
+                ))
+            {
                 return Err(PJRT_Error_Code::InvalidArgument);
             }
             let arena_base =
@@ -325,8 +395,20 @@ pub unsafe extern "C" fn xlaxiom_pjrt_buffer_to_host(
     args: *mut PJRT_Buffer_ToHostBuffer_Args,
 ) -> PJRT_Error_Code {
     ffi_firewall(|| {
+        let args_raw = args;
         // SAFETY: Caller guarantees `args` is null or a valid `PJRT_Buffer_ToHostBuffer_Args`.
-        let args = unsafe { validate_args_ptr(args, size_of::<PJRT_Buffer_ToHostBuffer_Args>()) }?;
+        let args =
+            unsafe { validate_args_ptr(args_raw, size_of::<PJRT_Buffer_ToHostBuffer_Args>()) }?;
+        if !args.src.is_null()
+            && !ranges_are_disjoint(
+                args_raw.cast::<u8>(),
+                size_of::<PJRT_Buffer_ToHostBuffer_Args>(),
+                args.src.cast::<u8>(),
+                size_of::<PJRT_Buffer>(),
+            )
+        {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
         // SAFETY: Caller guarantees `args.src` is null or a live `PJRT_Buffer`.
         let src = unsafe { validate_args_const_ptr(args.src, size_of::<PJRT_Buffer>()) }?;
         let buf_ty =
@@ -337,6 +419,19 @@ pub unsafe extern "C" fn xlaxiom_pjrt_buffer_to_host(
             return Err(PJRT_Error_Code::InvalidArgument);
         }
         validate_ptrs_byte_len(src.data, args.dst, byte_len, dtype)?;
+        if !ranges_are_disjoint(
+            args_raw.cast::<u8>(),
+            size_of::<PJRT_Buffer_ToHostBuffer_Args>(),
+            args.dst.cast_const(),
+            byte_len,
+        ) || !ranges_are_disjoint(
+            args.src.cast::<u8>(),
+            size_of::<PJRT_Buffer>(),
+            args.dst.cast_const(),
+            byte_len,
+        ) {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
         // SAFETY: `validate_ptrs_byte_len` verified non-null, alignment, and non-overlapping bounds
         // for `byte_len` bytes, and `args.dst_size >= byte_len`.
         unsafe {
@@ -399,11 +494,31 @@ pub unsafe extern "C" fn xlaxiom_pjrt_program_compile(
     args: *mut PJRT_Program_Compile_Args,
 ) -> PJRT_Error_Code {
     ffi_firewall(|| {
+        let args_raw = args;
         // SAFETY: Caller guarantees `args` is null or a valid `PJRT_Program_Compile_Args`.
-        let args = unsafe { validate_args_ptr(args, size_of::<PJRT_Program_Compile_Args>()) }?;
+        let args = unsafe { validate_args_ptr(args_raw, size_of::<PJRT_Program_Compile_Args>()) }?;
+        if !args.client.is_null()
+            && !ranges_are_disjoint(
+                args_raw.cast::<u8>(),
+                size_of::<PJRT_Program_Compile_Args>(),
+                args.client.cast::<u8>(),
+                size_of::<PJRT_Client>(),
+            )
+        {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
         // SAFETY: Caller guarantees `args.client` is null or a live `PJRT_Client`.
         let _client = unsafe { validate_args_ptr(args.client, size_of::<PJRT_Client>()) }?;
         if args.program_code_size == 0 {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
+        let code_len = validate_raw_slice_bounds(args.program_code, args.program_code_size)?;
+        if !ranges_are_disjoint(
+            args_raw.cast::<u8>(),
+            size_of::<PJRT_Program_Compile_Args>(),
+            args.program_code,
+            code_len,
+        ) {
             return Err(PJRT_Error_Code::InvalidArgument);
         }
         // SAFETY: Caller guarantees `args.program_code` is valid for `args.program_code_size` bytes.
@@ -473,23 +588,67 @@ pub unsafe extern "C" fn xlaxiom_pjrt_executable_execute(
     args: *mut PJRT_LoadedExecutable_Execute_Args,
 ) -> PJRT_Error_Code {
     ffi_firewall(|| {
+        let args_raw = args;
         // SAFETY: Caller guarantees `args` is null or a valid `PJRT_LoadedExecutable_Execute_Args`.
-        let args =
-            unsafe { validate_args_ptr(args, size_of::<PJRT_LoadedExecutable_Execute_Args>()) }?;
-        // SAFETY: Caller guarantees `args.client` is null or a live `PJRT_Client`.
-        let client = unsafe { validate_args_ptr(args.client, size_of::<PJRT_Client>()) }?;
-        // SAFETY: Caller guarantees `args.executable` is null or a live `PJRT_LoadedExecutable`.
-        let exec = unsafe {
-            validate_args_const_ptr(args.executable, size_of::<PJRT_LoadedExecutable>())
+        let args = unsafe {
+            validate_args_ptr(args_raw, size_of::<PJRT_LoadedExecutable_Execute_Args>())
         }?;
+        let client_raw = args.client;
+        let exec_raw = args.executable;
+        let arg_lists_raw = args.argument_lists;
+        let num_args = args.num_args;
+        let out_lists_raw = args.output_lists;
+        let num_outputs = args.num_outputs;
+        let sram_raw = args.sram_buffer;
+        let sram_size = args.sram_size;
 
-        if args.sram_buffer.is_null() && args.sram_size != 0 {
+        if !client_raw.is_null()
+            && !ranges_are_disjoint(
+                args_raw.cast::<u8>(),
+                size_of::<PJRT_LoadedExecutable_Execute_Args>(),
+                client_raw.cast::<u8>(),
+                size_of::<PJRT_Client>(),
+            )
+        {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
+        if !exec_raw.is_null()
+            && (!ranges_are_disjoint(
+                args_raw.cast::<u8>(),
+                size_of::<PJRT_LoadedExecutable_Execute_Args>(),
+                exec_raw.cast::<u8>(),
+                size_of::<PJRT_LoadedExecutable>(),
+            ) || (!client_raw.is_null()
+                && !ranges_are_disjoint(
+                    client_raw.cast::<u8>(),
+                    size_of::<PJRT_Client>(),
+                    exec_raw.cast::<u8>(),
+                    size_of::<PJRT_LoadedExecutable>(),
+                )))
+        {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
+
+        // SAFETY: Caller guarantees `args.client` is null or a live `PJRT_Client`.
+        let client = unsafe { validate_args_ptr(client_raw, size_of::<PJRT_Client>()) }?;
+        // SAFETY: Caller guarantees `args.executable` is null or a live `PJRT_LoadedExecutable`.
+        let exec =
+            unsafe { validate_args_const_ptr(exec_raw, size_of::<PJRT_LoadedExecutable>()) }?;
+
+        if sram_raw.is_null() && sram_size != 0 {
             return Err(PJRT_Error_Code::InvalidArgument);
         }
 
         #[cfg(not(feature = "std"))]
         {
-            let _ = (client, exec);
+            let _ = (
+                client,
+                exec,
+                arg_lists_raw,
+                num_args,
+                out_lists_raw,
+                num_outputs,
+            );
             Err(PJRT_Error_Code::Unimplemented)
         }
 
@@ -503,19 +662,120 @@ pub unsafe extern "C" fn xlaxiom_pjrt_executable_execute(
             let payload = unsafe { &*exec.payload.cast::<ExecutablePayload>() };
             let plan = &payload.plan;
 
-            if args.num_args != plan.num_inputs || args.num_outputs != plan.output_slots.len() {
+            if num_args != plan.num_inputs || num_outputs != plan.output_slots.len() {
                 return Err(PJRT_Error_Code::InvalidArgument);
             }
 
-            // SAFETY: Caller guarantees `args.argument_lists` is valid for `args.num_args` pointers.
-            let in_buf_ptrs = unsafe { validate_slice_ptr(args.argument_lists, args.num_args) }?;
-            // SAFETY: Caller guarantees `args.output_lists` is writable for `args.num_outputs` pointers.
-            let out_buf_ptrs =
-                unsafe { validate_mut_slice_ptr(args.output_lists, args.num_outputs) }?;
+            // Validate raw slice bounds and all pairwise range disjointness BEFORE materializing
+            // any `&[...]` or `&mut [...]` slice references so Miri Stacked Borrows never sees aliases.
+            let in_list_bytes = validate_raw_slice_bounds(arg_lists_raw, num_args)?;
+            let out_list_bytes =
+                validate_raw_slice_bounds(out_lists_raw.cast_const(), num_outputs)?;
+            if num_args > 0
+                && num_outputs > 0
+                && !ranges_are_disjoint(
+                    arg_lists_raw.cast::<u8>(),
+                    in_list_bytes,
+                    out_lists_raw.cast::<u8>(),
+                    out_list_bytes,
+                )
+            {
+                return Err(PJRT_Error_Code::InvalidArgument);
+            }
 
-            // Validate every input PJRT_Buffer against the compiled plan signature.
+            let fixed_meta_ranges = [
+                (
+                    args_raw.cast::<u8>().cast_const(),
+                    size_of::<PJRT_LoadedExecutable_Execute_Args>(),
+                ),
+                (
+                    client_raw.cast::<u8>().cast_const(),
+                    size_of::<PJRT_Client>(),
+                ),
+                (exec_raw.cast::<u8>(), size_of::<PJRT_LoadedExecutable>()),
+            ];
+            if num_args > 0 {
+                ensure_disjoint_from_all(
+                    arg_lists_raw.cast::<u8>(),
+                    in_list_bytes,
+                    &fixed_meta_ranges[..2],
+                )?;
+            }
+            if num_outputs > 0 {
+                ensure_disjoint_from_all(
+                    out_lists_raw.cast::<u8>(),
+                    out_list_bytes,
+                    &fixed_meta_ranges,
+                )?;
+            }
+
+            let sram_bytes = if !sram_raw.is_null() {
+                let bytes = validate_raw_slice_bounds(sram_raw.cast_const(), sram_size)?;
+                if bytes == 0 {
+                    return Err(PJRT_Error_Code::ResourceExhausted);
+                }
+                ensure_disjoint_from_all(
+                    sram_raw.cast_const(),
+                    bytes,
+                    &[
+                        fixed_meta_ranges[0],
+                        fixed_meta_ranges[1],
+                        fixed_meta_ranges[2],
+                        (arg_lists_raw.cast::<u8>(), in_list_bytes),
+                        (out_lists_raw.cast::<u8>(), out_list_bytes),
+                    ],
+                )?;
+                bytes
+            } else {
+                0
+            };
+
+            let (arena_free_ptr, arena_free_len) =
+                if sram_raw.is_null() && !client.arena_base.is_null() {
+                    if client.arena_offset > client.arena_capacity {
+                        return Err(PJRT_Error_Code::FailedPrecondition);
+                    }
+                    let free_len = client.arena_capacity - client.arena_offset;
+                    let free_ptr = client.arena_base.wrapping_add(client.arena_offset);
+                    if free_len > 0 {
+                        ensure_disjoint_from_all(
+                            free_ptr.cast_const(),
+                            free_len,
+                            &[
+                                fixed_meta_ranges[0],
+                                fixed_meta_ranges[1],
+                                fixed_meta_ranges[2],
+                                (arg_lists_raw.cast::<u8>(), in_list_bytes),
+                                (out_lists_raw.cast::<u8>(), out_list_bytes),
+                            ],
+                        )?;
+                    }
+                    (free_ptr.cast_const(), free_len)
+                } else {
+                    (core::ptr::null(), 0)
+                };
+
+            // SAFETY: `arg_lists_raw` passed `validate_raw_slice_bounds` and was verified disjoint
+            // from `out_lists_raw`, `args_raw`, `client_raw`, and any active SRAM/arena region.
+            let in_buf_ptrs = unsafe { validate_slice_ptr(arg_lists_raw, num_args) }?;
+
+            // Validate every input PJRT_Buffer header and payload against signature & disjointness
+            // BEFORE materializing `out_buf_ptrs: &mut [*mut PJRT_Buffer]` or `sram_slice: &mut [u8]`.
             for (idx, &buf_ptr) in in_buf_ptrs.iter().enumerate() {
-                // SAFETY: Caller guarantees each entry in `argument_lists` points to a valid `PJRT_Buffer`.
+                if !buf_ptr.is_null() {
+                    ensure_disjoint_from_all(
+                        buf_ptr.cast::<u8>(),
+                        size_of::<PJRT_Buffer>(),
+                        &[
+                            fixed_meta_ranges[0],
+                            fixed_meta_ranges[1],
+                            (out_lists_raw.cast::<u8>(), out_list_bytes),
+                            (sram_raw.cast_const(), sram_bytes),
+                            (arena_free_ptr, arena_free_len),
+                        ],
+                    )?;
+                }
+                // SAFETY: `buf_ptr` was checked disjoint from mutable outputs/SRAM and validated here.
                 let buf = unsafe { validate_args_const_ptr(buf_ptr, size_of::<PJRT_Buffer>()) }?;
                 let buf_ty = PJRT_Buffer_Type::from_u32(buf.buffer_type)
                     .ok_or(PJRT_Error_Code::InvalidArgument)?;
@@ -528,24 +788,27 @@ pub unsafe extern "C" fn xlaxiom_pjrt_executable_execute(
                     return Err(PJRT_Error_Code::InvalidArgument);
                 }
                 validate_single_host_buffer(buf.data, buf.byte_len, dtype)?;
+                ensure_disjoint_from_all(
+                    buf.data,
+                    buf.byte_len,
+                    &[
+                        fixed_meta_ranges[0],
+                        fixed_meta_ranges[1],
+                        (out_lists_raw.cast::<u8>(), out_list_bytes),
+                        (sram_raw.cast_const(), sram_bytes),
+                        (arena_free_ptr, arena_free_len),
+                    ],
+                )?;
             }
 
-            if !args.sram_buffer.is_null() {
-                // SAFETY: Caller guarantees non-null `args.sram_buffer` is writable for `args.sram_size` bytes.
-                let sram_slice =
-                    unsafe { validate_mut_slice_ptr(args.sram_buffer, args.sram_size) }?;
-                if sram_slice.is_empty() {
-                    return Err(PJRT_Error_Code::ResourceExhausted);
-                }
-                let sram_base_ptr = sram_slice.as_ptr();
-                let sram_len = sram_slice.len();
-                for &buf_ptr in in_buf_ptrs {
-                    // SAFETY: `buf_ptr` was validated above.
-                    let buf = unsafe { &*buf_ptr };
-                    if !ranges_are_disjoint(buf.data, buf.byte_len, sram_base_ptr, sram_len) {
-                        return Err(PJRT_Error_Code::InvalidArgument);
-                    }
-                }
+            // SAFETY: `out_lists_raw` passed `validate_raw_slice_bounds` and was verified disjoint
+            // from all metadata, input pointer lists, input buffers, and active SRAM regions.
+            let out_buf_ptrs = unsafe { validate_mut_slice_ptr(out_lists_raw, num_outputs) }?;
+
+            if !sram_raw.is_null() {
+                // SAFETY: `sram_raw` passed `validate_raw_slice_bounds` and was verified disjoint
+                // from `out_buf_ptrs`, `in_buf_ptrs`, every input header/payload, and metadata structs.
+                let sram_slice = unsafe { validate_mut_slice_ptr(sram_raw, sram_size) }?;
                 let mut bump = RawSramBump::from_slice(sram_slice);
                 execute_plan_in_bump(plan, in_buf_ptrs, out_buf_ptrs, &mut bump)?;
                 args.peak_sram_bytes = bump.peak_bytes;
@@ -559,7 +822,7 @@ pub unsafe extern "C" fn xlaxiom_pjrt_executable_execute(
                 let saved_offset = client.arena_offset;
                 let saved_allocs = client.arena_alloc_count;
                 // SAFETY: `client.arena_base` covers `client.arena_capacity` writable SRAM bytes
-                // disjoint from `&mut PJRT_Client` and prior buffers.
+                // and `[arena_offset..arena_capacity)` was verified disjoint from inputs/outputs/args.
                 let mut bump = unsafe {
                     RawSramBump::from_raw_parts(
                         arena_base,
@@ -646,7 +909,36 @@ pub extern "C" fn xlaxiom_pjrt_panic_firewall_probe(should_panic: bool) -> PJRT_
 }
 
 #[cfg(feature = "std")]
+fn ensure_disjoint_from_all(
+    target_ptr: *const u8,
+    target_len: usize,
+    ranges: &[(*const u8, usize)],
+) -> Result<(), PJRT_Error_Code> {
+    for &(ptr, len) in ranges {
+        if len > 0 && !ranges_are_disjoint(target_ptr, target_len, ptr, len) {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "std")]
 fn execute_plan_in_bump(
+    plan: &CompiledPlan,
+    in_buf_ptrs: &[*const PJRT_Buffer],
+    out_buf_ptrs: &mut [*mut PJRT_Buffer],
+    bump: &mut RawSramBump,
+) -> Result<(), PJRT_Error_Code> {
+    out_buf_ptrs.fill(core::ptr::null_mut());
+    let res = execute_plan_in_bump_inner(plan, in_buf_ptrs, out_buf_ptrs, bump);
+    if res.is_err() {
+        out_buf_ptrs.fill(core::ptr::null_mut());
+    }
+    res
+}
+
+#[cfg(feature = "std")]
+fn execute_plan_in_bump_inner(
     plan: &CompiledPlan,
     in_buf_ptrs: &[*const PJRT_Buffer],
     out_buf_ptrs: &mut [*mut PJRT_Buffer],

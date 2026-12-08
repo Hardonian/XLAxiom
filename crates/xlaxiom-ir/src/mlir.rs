@@ -14,6 +14,9 @@ use crate::ir::{
 };
 use crate::verify::verify_module;
 
+/// Maximum materialized byte length permitted for a single parsed MLIR constant literal (`64 MiB`).
+pub const MAX_LITERAL_BYTES: usize = 64 * 1024 * 1024;
+
 /// Emits canonical StableHLO + OpenXLA Shardy MLIR text for `module`.
 ///
 /// SSA identifiers are normalized sequentially (`%arg0..` for inputs, `%v0..` for ops)
@@ -743,133 +746,195 @@ impl<'a> Parser<'a> {
         ty: &TensorType,
     ) -> Result<LiteralData, IrError> {
         let count = ty.shape.checked_num_elements()?;
-        let expanded: Vec<&str> = if is_splat && tokens.len() == 1 {
-            vec![tokens[0].as_str(); count]
-        } else {
-            tokens.iter().map(String::as_str).collect()
-        };
-        if expanded.len() != count {
+        let byte_len = ty.shape.checked_byte_len(ty.dtype)?;
+        if byte_len > MAX_LITERAL_BYTES || byte_len > isize::MAX as usize {
+            return Err(self.err(format!(
+                "constant literal size {byte_len} bytes exceeds maximum limit of {MAX_LITERAL_BYTES} bytes"
+            )));
+        }
+
+        let is_single_splat = is_splat && tokens.len() == 1;
+        if !is_single_splat && tokens.len() != count {
             return Err(IrError::LiteralCountMismatch {
                 expected: count,
-                actual: expanded.len(),
+                actual: tokens.len(),
             });
         }
+
         match ty.dtype {
             DType::F16 => {
+                if is_single_splat {
+                    return Ok(LiteralData::F16(vec![
+                        self.parse_f16_token(&tokens[0])?;
+                        count
+                    ]));
+                }
                 let mut out = Vec::with_capacity(count);
-                for tok in expanded {
-                    if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
-                        if hex.len() != 4 {
-                            return Err(self.err(format!(
-                                "expected 4-digit hex literal for f16, got {tok:?}"
-                            )));
-                        }
-                        let bits = u16::from_str_radix(hex, 16)
-                            .map_err(|_| self.err(format!("invalid hex literal {tok:?}")))?;
-                        out.push(bits);
-                    } else {
-                        let v = tok
-                            .parse::<f32>()
-                            .map_err(|_| self.err(format!("invalid f16 literal {tok:?}")))?;
-                        out.push(f32_to_f16_bits_rne(v));
-                    }
+                for tok in tokens {
+                    out.push(self.parse_f16_token(tok)?);
                 }
                 Ok(LiteralData::F16(out))
             }
             DType::BF16 => {
+                if is_single_splat {
+                    return Ok(LiteralData::BF16(vec![
+                        self.parse_bf16_token(&tokens[0])?;
+                        count
+                    ]));
+                }
                 let mut out = Vec::with_capacity(count);
-                for tok in expanded {
-                    if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
-                        if hex.len() != 4 {
-                            return Err(self.err(format!(
-                                "expected 4-digit hex literal for bf16, got {tok:?}"
-                            )));
-                        }
-                        let bits = u16::from_str_radix(hex, 16)
-                            .map_err(|_| self.err(format!("invalid hex literal {tok:?}")))?;
-                        out.push(bits);
-                    } else {
-                        let v = tok
-                            .parse::<f32>()
-                            .map_err(|_| self.err(format!("invalid bf16 literal {tok:?}")))?;
-                        out.push(f32_to_bf16_bits_rne(v));
-                    }
+                for tok in tokens {
+                    out.push(self.parse_bf16_token(tok)?);
                 }
                 Ok(LiteralData::BF16(out))
             }
             DType::F32 => {
+                if is_single_splat {
+                    return Ok(LiteralData::F32(vec![
+                        self.parse_f32_token(&tokens[0])?;
+                        count
+                    ]));
+                }
                 let mut out = Vec::with_capacity(count);
-                for tok in expanded {
-                    if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
-                        if hex.len() != 8 {
-                            return Err(self.err(format!(
-                                "expected 8-digit hex literal for f32, got {tok:?}"
-                            )));
-                        }
-                        let bits = u32::from_str_radix(hex, 16)
-                            .map_err(|_| self.err(format!("invalid hex literal {tok:?}")))?;
-                        out.push(bits);
-                    } else {
-                        let v = tok
-                            .parse::<f32>()
-                            .map_err(|_| self.err(format!("invalid f32 literal {tok:?}")))?;
-                        out.push(v.to_bits());
-                    }
+                for tok in tokens {
+                    out.push(self.parse_f32_token(tok)?);
                 }
                 Ok(LiteralData::F32(out))
             }
             DType::F64 => {
+                if is_single_splat {
+                    return Ok(LiteralData::F64(vec![
+                        self.parse_f64_token(&tokens[0])?;
+                        count
+                    ]));
+                }
                 let mut out = Vec::with_capacity(count);
-                for tok in expanded {
-                    if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
-                        if hex.len() != 16 {
-                            return Err(self.err(format!(
-                                "expected 16-digit hex literal for f64, got {tok:?}"
-                            )));
-                        }
-                        let bits = u64::from_str_radix(hex, 16)
-                            .map_err(|_| self.err(format!("invalid hex literal {tok:?}")))?;
-                        out.push(bits);
-                    } else {
-                        let v = tok
-                            .parse::<f64>()
-                            .map_err(|_| self.err(format!("invalid f64 literal {tok:?}")))?;
-                        out.push(v.to_bits());
-                    }
+                for tok in tokens {
+                    out.push(self.parse_f64_token(tok)?);
                 }
                 Ok(LiteralData::F64(out))
             }
             DType::I32 => {
+                if is_single_splat {
+                    return Ok(LiteralData::I32(vec![
+                        self.parse_i32_token(&tokens[0])?;
+                        count
+                    ]));
+                }
                 let mut out = Vec::with_capacity(count);
-                for tok in expanded {
-                    let v = tok
-                        .parse::<i32>()
-                        .map_err(|_| self.err(format!("invalid i32 literal {tok:?}")))?;
-                    out.push(v);
+                for tok in tokens {
+                    out.push(self.parse_i32_token(tok)?);
                 }
                 Ok(LiteralData::I32(out))
             }
             DType::I64 => {
+                if is_single_splat {
+                    return Ok(LiteralData::I64(vec![
+                        self.parse_i64_token(&tokens[0])?;
+                        count
+                    ]));
+                }
                 let mut out = Vec::with_capacity(count);
-                for tok in expanded {
-                    let v = tok
-                        .parse::<i64>()
-                        .map_err(|_| self.err(format!("invalid i64 literal {tok:?}")))?;
-                    out.push(v);
+                for tok in tokens {
+                    out.push(self.parse_i64_token(tok)?);
                 }
                 Ok(LiteralData::I64(out))
             }
             DType::Bool => {
+                if is_single_splat {
+                    return Ok(LiteralData::Bool(vec![
+                        self.parse_bool_token(&tokens[0])?;
+                        count
+                    ]));
+                }
                 let mut out = Vec::with_capacity(count);
-                for tok in expanded {
-                    match tok {
-                        "true" | "1" => out.push(1),
-                        "false" | "0" => out.push(0),
-                        _ => return Err(self.err(format!("invalid bool literal {tok:?}"))),
-                    }
+                for tok in tokens {
+                    out.push(self.parse_bool_token(tok)?);
                 }
                 Ok(LiteralData::Bool(out))
             }
+        }
+    }
+
+    fn parse_f16_token(&self, tok: &str) -> Result<u16, IrError> {
+        if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
+            if hex.len() != 4 {
+                return Err(self.err(format!("expected 4-digit hex literal for f16, got {tok:?}")));
+            }
+            u16::from_str_radix(hex, 16)
+                .map_err(|_| self.err(format!("invalid hex literal {tok:?}")))
+        } else {
+            let v = tok
+                .parse::<f32>()
+                .map_err(|_| self.err(format!("invalid f16 literal {tok:?}")))?;
+            Ok(f32_to_f16_bits_rne(v))
+        }
+    }
+
+    fn parse_bf16_token(&self, tok: &str) -> Result<u16, IrError> {
+        if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
+            if hex.len() != 4 {
+                return Err(self.err(format!(
+                    "expected 4-digit hex literal for bf16, got {tok:?}"
+                )));
+            }
+            u16::from_str_radix(hex, 16)
+                .map_err(|_| self.err(format!("invalid hex literal {tok:?}")))
+        } else {
+            let v = tok
+                .parse::<f32>()
+                .map_err(|_| self.err(format!("invalid bf16 literal {tok:?}")))?;
+            Ok(f32_to_bf16_bits_rne(v))
+        }
+    }
+
+    fn parse_f32_token(&self, tok: &str) -> Result<u32, IrError> {
+        if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
+            if hex.len() != 8 {
+                return Err(self.err(format!("expected 8-digit hex literal for f32, got {tok:?}")));
+            }
+            u32::from_str_radix(hex, 16)
+                .map_err(|_| self.err(format!("invalid hex literal {tok:?}")))
+        } else {
+            let v = tok
+                .parse::<f32>()
+                .map_err(|_| self.err(format!("invalid f32 literal {tok:?}")))?;
+            Ok(v.to_bits())
+        }
+    }
+
+    fn parse_f64_token(&self, tok: &str) -> Result<u64, IrError> {
+        if let Some(hex) = tok.strip_prefix("0x").or_else(|| tok.strip_prefix("0X")) {
+            if hex.len() != 16 {
+                return Err(self.err(format!(
+                    "expected 16-digit hex literal for f64, got {tok:?}"
+                )));
+            }
+            u64::from_str_radix(hex, 16)
+                .map_err(|_| self.err(format!("invalid hex literal {tok:?}")))
+        } else {
+            let v = tok
+                .parse::<f64>()
+                .map_err(|_| self.err(format!("invalid f64 literal {tok:?}")))?;
+            Ok(v.to_bits())
+        }
+    }
+
+    fn parse_i32_token(&self, tok: &str) -> Result<i32, IrError> {
+        tok.parse::<i32>()
+            .map_err(|_| self.err(format!("invalid i32 literal {tok:?}")))
+    }
+
+    fn parse_i64_token(&self, tok: &str) -> Result<i64, IrError> {
+        tok.parse::<i64>()
+            .map_err(|_| self.err(format!("invalid i64 literal {tok:?}")))
+    }
+
+    fn parse_bool_token(&self, tok: &str) -> Result<u8, IrError> {
+        match tok {
+            "true" | "1" => Ok(1),
+            "false" | "0" => Ok(0),
+            _ => Err(self.err(format!("invalid bool literal {tok:?}"))),
         }
     }
 

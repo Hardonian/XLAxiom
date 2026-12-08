@@ -106,21 +106,14 @@ pub unsafe fn validate_args_const_ptr<'a, T: AbiSizedStruct>(
     Ok(unsafe { &*ptr })
 }
 
-/// Validates a non-empty or empty raw slice pointer `(ptr, len)` before creating `&'a [T]`.
-///
-/// # Safety
-/// For `len > 0`, non-null aligned `ptr` must reference `len` initialized `T` elements valid for `'a`.
-// SAFETY: Marks raw-slice dereference boundary `unsafe fn`; checks non-null, alignment, and
-// byte-length overflow before calling `slice::from_raw_parts`.
-pub unsafe fn validate_slice_ptr<'a, T>(
-    ptr: *const T,
-    len: usize,
-) -> Result<&'a [T], PJRT_Error_Code> {
+/// Validates raw slice pointer `(ptr, len)` bounds (`len * size_of::<T>() <= isize::MAX as usize`
+/// and non-wraparound) without forming a Rust slice reference, returning the total byte length.
+pub fn validate_raw_slice_bounds<T>(ptr: *const T, len: usize) -> Result<usize, PJRT_Error_Code> {
     if len == 0 {
         if !ptr.is_null() && !ptr.is_aligned() {
             return Err(PJRT_Error_Code::InvalidArgument);
         }
-        return Ok(&[]);
+        return Ok(0);
     }
     if ptr.is_null() || !ptr.is_aligned() {
         return Err(PJRT_Error_Code::InvalidArgument);
@@ -128,11 +121,32 @@ pub unsafe fn validate_slice_ptr<'a, T>(
     let byte_len = len
         .checked_mul(size_of::<T>())
         .ok_or(PJRT_Error_Code::InvalidArgument)?;
+    if byte_len > isize::MAX as usize {
+        return Err(PJRT_Error_Code::InvalidArgument);
+    }
     let start = ptr as usize;
     start
         .checked_add(byte_len)
         .ok_or(PJRT_Error_Code::InvalidArgument)?;
-    // SAFETY: `ptr` is non-null, aligned, and `len * size_of::<T>()` does not overflow address space.
+    Ok(byte_len)
+}
+
+/// Validates a non-empty or empty raw slice pointer `(ptr, len)` before creating `&'a [T]`.
+///
+/// # Safety
+/// For `len > 0`, non-null aligned `ptr` must reference `len` initialized `T` elements valid for `'a`.
+// SAFETY: Marks raw-slice dereference boundary `unsafe fn`; checks non-null, alignment,
+// `byte_len <= isize::MAX`, and non-wraparound before calling `slice::from_raw_parts`.
+pub unsafe fn validate_slice_ptr<'a, T>(
+    ptr: *const T,
+    len: usize,
+) -> Result<&'a [T], PJRT_Error_Code> {
+    validate_raw_slice_bounds(ptr, len)?;
+    if len == 0 {
+        return Ok(&[]);
+    }
+    // SAFETY: `validate_raw_slice_bounds` verified non-null, aligned, `len * size_of::<T>() <= isize::MAX`,
+    // and address-space non-wraparound.
     Ok(unsafe { core::slice::from_raw_parts(ptr, len) })
 }
 
@@ -142,33 +156,22 @@ pub unsafe fn validate_slice_ptr<'a, T>(
 /// For `len > 0`, non-null aligned `ptr` must reference `len` writable, non-aliased `T` elements
 /// valid for `'a`.
 // SAFETY: Marks mutable raw-slice dereference boundary `unsafe fn`; checks non-null, alignment,
-// and byte-length overflow before calling `slice::from_raw_parts_mut`.
+// `byte_len <= isize::MAX`, and non-wraparound before calling `slice::from_raw_parts_mut`.
 pub unsafe fn validate_mut_slice_ptr<'a, T>(
     ptr: *mut T,
     len: usize,
 ) -> Result<&'a mut [T], PJRT_Error_Code> {
+    validate_raw_slice_bounds(ptr.cast_const(), len)?;
     if len == 0 {
-        if !ptr.is_null() && !ptr.is_aligned() {
-            return Err(PJRT_Error_Code::InvalidArgument);
-        }
         return Ok(&mut []);
     }
-    if ptr.is_null() || !ptr.is_aligned() {
-        return Err(PJRT_Error_Code::InvalidArgument);
-    }
-    let byte_len = len
-        .checked_mul(size_of::<T>())
-        .ok_or(PJRT_Error_Code::InvalidArgument)?;
-    let start = ptr as usize;
-    start
-        .checked_add(byte_len)
-        .ok_or(PJRT_Error_Code::InvalidArgument)?;
-    // SAFETY: `ptr` is non-null, aligned, and `len * size_of::<T>()` does not overflow address space.
+    // SAFETY: `validate_raw_slice_bounds` verified non-null, aligned, `len * size_of::<T>() <= isize::MAX`,
+    // and address-space non-wraparound.
     Ok(unsafe { core::slice::from_raw_parts_mut(ptr, len) })
 }
 
 /// Computes total tensor byte length from raw `dims` without heap allocation, rejecting zero dims
-/// (`dim == 0`), rank exceeding [`PJRT_MAX_RANK`], and arithmetic overflow.
+/// (`dim == 0`), rank exceeding [`PJRT_MAX_RANK`], arithmetic overflow, and `byte_len > isize::MAX`.
 pub fn checked_dims_byte_len(dims: &[usize], dtype: DType) -> Result<usize, PJRT_Error_Code> {
     if dims.len() > PJRT_MAX_RANK {
         return Err(PJRT_Error_Code::InvalidArgument);
@@ -182,21 +185,25 @@ pub fn checked_dims_byte_len(dims: &[usize], dtype: DType) -> Result<usize, PJRT
             .checked_mul(dim)
             .ok_or(PJRT_Error_Code::InvalidArgument)?;
     }
-    total_elems
+    let byte_len = total_elems
         .checked_mul(dtype.byte_width())
-        .ok_or(PJRT_Error_Code::InvalidArgument)
+        .ok_or(PJRT_Error_Code::InvalidArgument)?;
+    if byte_len > isize::MAX as usize {
+        return Err(PJRT_Error_Code::InvalidArgument);
+    }
+    Ok(byte_len)
 }
 
-/// Validates source/destination pointer non-nullness, element alignment (`elem_align`), address
-/// non-wraparound, and strict byte-range disjointness (`src_end <= dst_start || dst_end <= src_start`)
-/// for a pre-checked `byte_len` transfer.
+/// Validates source/destination pointer non-nullness, element alignment (`elem_align`), `<= isize::MAX`
+/// byte length, address non-wraparound, and strict byte-range disjointness
+/// (`src_end <= dst_start || dst_end <= src_start`) for a pre-checked `byte_len` transfer.
 pub fn validate_ptrs_byte_len(
     src: *const u8,
     dst: *mut u8,
     byte_len: usize,
     dtype: DType,
 ) -> Result<usize, PJRT_Error_Code> {
-    if src.is_null() || dst.is_null() {
+    if src.is_null() || dst.is_null() || byte_len > isize::MAX as usize {
         return Err(PJRT_Error_Code::InvalidArgument);
     }
     let elem_align = PJRT_Buffer_Type::dtype_align(dtype);
@@ -218,8 +225,8 @@ pub fn validate_ptrs_byte_len(
 }
 
 /// Validates host/device buffer pointers using `xlaxiom_core::Shape::checked_byte_len`, checking
-/// non-nullness, element alignment (`elem_align`), and non-overlapping byte ranges before
-/// `core::ptr::copy_nonoverlapping`.
+/// non-nullness, `<= isize::MAX` byte length, element alignment (`elem_align`), and non-overlapping
+/// byte ranges before `core::ptr::copy_nonoverlapping`.
 pub fn validate_host_buffer_bytes(
     src: *const u8,
     dst: *mut u8,
@@ -232,13 +239,13 @@ pub fn validate_host_buffer_bytes(
     validate_ptrs_byte_len(src, dst, byte_len, dtype)
 }
 
-/// Validates single source buffer alignment and bounds before allocation.
+/// Validates single source buffer alignment, `<= isize::MAX` length, and non-wraparound bounds.
 pub fn validate_single_host_buffer(
     ptr: *const u8,
     byte_len: usize,
     dtype: DType,
 ) -> Result<(), PJRT_Error_Code> {
-    if ptr.is_null() {
+    if ptr.is_null() || byte_len > isize::MAX as usize {
         return Err(PJRT_Error_Code::InvalidArgument);
     }
     let elem_align = PJRT_Buffer_Type::dtype_align(dtype);
@@ -418,6 +425,57 @@ mod tests {
         // Zero dim rejected by raw dims checker.
         assert_eq!(
             checked_dims_byte_len(&[2, 0, 3], DType::F32),
+            Err(PJRT_Error_Code::InvalidArgument)
+        );
+    }
+
+    #[test]
+    fn isize_max_slice_and_byte_bounds_fail_closed() {
+        use super::{
+            validate_mut_slice_ptr, validate_ptrs_byte_len, validate_single_host_buffer,
+            validate_slice_ptr,
+        };
+        let over_isize = (isize::MAX as usize) + 1;
+        let mut backing = [0u8; 16];
+        let ptr = backing.as_mut_ptr();
+
+        // SAFETY: `over_isize` exceeds `isize::MAX` and is rejected before constructing any slice.
+        unsafe {
+            assert_eq!(
+                validate_slice_ptr(ptr.cast_const(), over_isize).unwrap_err(),
+                PJRT_Error_Code::InvalidArgument
+            );
+            assert_eq!(
+                validate_mut_slice_ptr(ptr, over_isize).unwrap_err(),
+                PJRT_Error_Code::InvalidArgument
+            );
+        }
+        assert_eq!(
+            checked_dims_byte_len(&[over_isize], DType::Bool),
+            Err(PJRT_Error_Code::InvalidArgument)
+        );
+        assert_eq!(
+            validate_single_host_buffer(ptr.cast_const(), over_isize, DType::Bool),
+            Err(PJRT_Error_Code::InvalidArgument)
+        );
+        let mut dst_backing = [0u8; 16];
+        assert_eq!(
+            validate_ptrs_byte_len(
+                ptr.cast_const(),
+                dst_backing.as_mut_ptr(),
+                over_isize,
+                DType::Bool
+            ),
+            Err(PJRT_Error_Code::InvalidArgument)
+        );
+        let over_shape = Shape::new(vec![over_isize]).unwrap();
+        assert_eq!(
+            validate_host_buffer_bytes(
+                ptr.cast_const(),
+                dst_backing.as_mut_ptr(),
+                &over_shape,
+                DType::Bool
+            ),
             Err(PJRT_Error_Code::InvalidArgument)
         );
     }

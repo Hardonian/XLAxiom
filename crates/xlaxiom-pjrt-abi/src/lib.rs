@@ -33,5 +33,5 @@ pub use sram::{SramArena, SramZeroable};
 pub use validate::{
     checked_dims_byte_len, ffi_firewall, ranges_are_disjoint, validate_args_const_ptr,
     validate_args_ptr, validate_host_buffer_bytes, validate_mut_slice_ptr, validate_ptrs_byte_len,
-    validate_slice_ptr, AbiSizedStruct,
+    validate_raw_slice_bounds, validate_single_host_buffer, validate_slice_ptr, AbiSizedStruct,
 };

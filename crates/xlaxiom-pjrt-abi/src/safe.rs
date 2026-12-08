@@ -190,6 +190,9 @@ impl<'a> SafePjrtClient<'a> {
         input_dims: &[usize],
         out_f32: &mut [f32],
     ) -> Result<SramExecuteMetrics, PJRT_Error_Code> {
+        if self.sram_stats().0 == 0 {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
         self.execute_single_f32_impl(executable, input_f32, input_dims, out_f32, None)
     }
 

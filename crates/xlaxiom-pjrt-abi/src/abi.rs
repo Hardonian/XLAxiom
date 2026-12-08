@@ -266,7 +266,7 @@ impl PJRT_Client {
         if self.arena_base.is_null() {
             0
         } else {
-            self.arena_header_bytes + self.arena_offset
+            self.arena_header_bytes.saturating_add(self.arena_offset)
         }
     }
 
@@ -276,7 +276,8 @@ impl PJRT_Client {
         if self.arena_base.is_null() {
             0
         } else {
-            self.arena_header_bytes + self.arena_peak_bytes
+            self.arena_header_bytes
+                .saturating_add(self.arena_peak_bytes)
         }
     }
 

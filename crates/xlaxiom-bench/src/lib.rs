@@ -6,6 +6,7 @@
 
 pub mod json_io;
 
+use std::collections::BTreeSet;
 use std::hint::black_box;
 use std::time::Instant;
 
@@ -174,6 +175,19 @@ pub fn verify_against_baseline(
             baseline.workloads.len(),
             candidate.workloads.len()
         ));
+    }
+
+    let mut base_names = BTreeSet::new();
+    for b in &baseline.workloads {
+        if !base_names.insert(b.name.as_str()) {
+            return Err(format!("duplicate workload {:?} in baseline", b.name));
+        }
+    }
+    let mut cand_names = BTreeSet::new();
+    for c in &candidate.workloads {
+        if !cand_names.insert(c.name.as_str()) {
+            return Err(format!("duplicate workload {:?} in candidate", c.name));
+        }
     }
 
     for base in &baseline.workloads {
@@ -539,5 +553,12 @@ mod tests {
         let err = verify_against_baseline(&report, &heap_leak, DEFAULT_MAX_RELATIVE_REGRESSION)
             .unwrap_err();
         assert!(err.contains("heap allocations"));
+
+        // Duplicate workload names are rejected cleanly.
+        let mut dup_cand = parsed.clone();
+        dup_cand.workloads[1].name = dup_cand.workloads[0].name.clone();
+        let err = verify_against_baseline(&report, &dup_cand, DEFAULT_MAX_RELATIVE_REGRESSION)
+            .unwrap_err();
+        assert!(err.contains("duplicate workload"));
     }
 }

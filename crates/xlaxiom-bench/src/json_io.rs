@@ -157,7 +157,11 @@ fn expect_str(obj: &BTreeMap<String, JsonVal>, key: &str) -> Result<String, Stri
 
 fn expect_usize(obj: &BTreeMap<String, JsonVal>, key: &str) -> Result<usize, String> {
     match obj.get(key) {
-        Some(JsonVal::Num(n)) if n.is_finite() && *n >= 0.0 && n.fract() == 0.0 => Ok(*n as usize),
+        Some(JsonVal::Num(n))
+            if n.is_finite() && *n >= 0.0 && *n <= usize::MAX as f64 && n.fract() == 0.0 =>
+        {
+            usize::try_from(*n as u128).map_err(|_| format!("{key}: integer out of usize range"))
+        }
         Some(_) => Err(format!("{key}: expected non-negative integer")),
         None => Err(format!("missing field {key:?}")),
     }
