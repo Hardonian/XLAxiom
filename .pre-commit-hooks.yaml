@@ -13,3 +13,18 @@
   language: python
   files: \.(safetensors|npz)$
 
+- id: xlaxiom-secret-scan
+  name: XLAxiom Pre-Push Secret & Path Scan
+  description: Scan staged changes and files for leaked credentials, private keys, and local developer paths.
+  entry: python scripts/pre_push_secret_scan.py --staged
+  language: python
+  pass_filenames: false
+
+- id: xlaxiom-receipt-verify
+  name: XLAxiom Compilation Receipt Verifier
+  description: Verify canonical JSON, RFC 6962 Merkle proofs, and SHA-256 commitments of xlaxiom.receipt.v1 artifacts.
+  entry: xlaxiom receipt verify --receipt
+  language: python
+  types: [file]
+  files: receipt.*\.json$
+  require_serial: true

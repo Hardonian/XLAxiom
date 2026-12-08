@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cost;
 pub mod error;
 pub mod fuzzer;
 pub mod interp;
@@ -13,6 +14,7 @@ pub mod mlir;
 pub mod passes;
 pub mod verify;
 
+pub use cost::{estimate_module_cost, ModuleCostReport};
 pub use error::IrError;
 pub use fuzzer::{
     minimize_counterexample, run_differential_fuzz, run_mutation_sharpness_checks, FuzzConfig,

@@ -354,12 +354,13 @@ def infer_dtype(node: Node, known: dict[str, np.dtype[Any]]) -> np.dtype[Any]:
         return cached
 
     operation = getattr(np, spec.api_name)
-    probes = tuple(np.empty((), dtype=dtype) for dtype in input_dtypes)
+    probes = tuple(np.ones((), dtype=dtype) for dtype in input_dtypes)
     try:
-        if spec.kind == "reduction":
-            result = operation(probes[0], axis=None, keepdims=keepdims)
-        else:
-            result = operation(*probes)
+        with np.errstate(all="ignore"):
+            if spec.kind == "reduction":
+                result = operation(probes[0], axis=None, keepdims=keepdims)
+            else:
+                result = operation(*probes)
     except (TypeError, ValueError) as exc:
         raise ValidationError(f"invalid {node.op} dtype combination: {exc}") from exc
     res_dtype = np.asarray(result).dtype

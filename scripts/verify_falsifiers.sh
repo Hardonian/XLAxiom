@@ -1,80 +1,164 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-set -euo pipefail
+set -Eeuo pipefail
 
-TMP_DIR="$(mktemp -d)"
+TMP_DIR=""
+CURRENT_GATE="initialization"
+ERROR_REPORTED=0
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/verify_falsifiers.sh [--help]
+
+Run all 8 mandatory XLAxiom falsifier verification gates:
+  Gate 1: Cargo fmt check (`cargo fmt --all -- --check`)
+  Gate 2: Cargo clippy (`cargo clippy ${CARGO_LOCKED} --workspace --all-targets --all-features -- -D warnings`)
+  Gate 3: Bare-metal #![no_std], cross-target & Miri UB checks
+  Gate 4: Cargo workspace tests (`cargo test ${CARGO_LOCKED} --workspace --all-features`)
+  Gate 5: Milestone verification binaries & release `xlaxiom-compile` build
+  Gate 6: Python verification gates (`uv lock --check`, ruff, mypy, pytest, corpus validate)
+  Gate 7: Zero-stub, SPDX, dependency & `// SAFETY:` static audit
+  Gate 8: Pre-push secret and local-path scan (`uv run python scripts/pre_push_secret_scan.py`)
+
+Options:
+  -h, --help    Show this help message and exit.
+
+Rollback & cleanup guidance:
+  - Temporary files in TMP_DIR are removed automatically on exit, error, or signal.
+  - To inspect working tree state after a failure:
+      git status
+  - To unstage a file without losing local edits:
+      git restore --staged <file>
+  - To undo the latest local commit while keeping edits staged:
+      git reset --soft HEAD~1
+EOF
+}
+
 cleanup() {
   if [[ -n "${TMP_DIR:-}" && -d "${TMP_DIR}" ]]; then
     rm -rf "${TMP_DIR}"
   fi
 }
-trap cleanup EXIT ERR INT TERM
+
+on_error() {
+  local exit_code=$?
+  local failing_line="${1:-unknown}"
+  if [[ "${ERROR_REPORTED}" -eq 0 ]]; then
+    ERROR_REPORTED=1
+    echo "" >&2
+    echo "ERROR: Falsifier verification failed during '${CURRENT_GATE}' at line ${failing_line} (exit code ${exit_code})." >&2
+    echo "Remediation hints:" >&2
+    echo "  - Gate 1: run 'cargo fmt --all' to fix Rust formatting." >&2
+    echo "  - Gates 2-5: resolve compiler, Clippy, Miri, or Rust test failures and re-run." >&2
+    echo "  - Gate 6: run 'uv sync --extra dev --frozen' and fix ruff, mypy, pytest, or corpus failures." >&2
+    echo "  - Gate 7: verify SPDX headers, LF line endings, zero stubs, and '// SAFETY:' proofs." >&2
+    echo "  - Gate 8: remove any secret or local developer path reported by pre_push_secret_scan.py." >&2
+    echo "Rollback / diagnostic commands:" >&2
+    echo "  git status" >&2
+    echo "  git restore --staged <file>" >&2
+    echo "  git reset --soft HEAD~1" >&2
+  fi
+  cleanup
+}
+
+trap 'on_error ${LINENO}' ERR
+trap cleanup EXIT INT TERM
+
+if [[ $# -gt 0 ]]; then
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "ERROR: Unknown argument '$1'." >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+fi
+
+TMP_DIR="$(mktemp -d)"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 
+CARGO_LOCKED=""
+if [[ -f "Cargo.lock" ]]; then
+  CARGO_LOCKED="--locked"
+fi
+
 echo "=== Gate 1: Cargo fmt check ==="
+CURRENT_GATE="Gate 1: Cargo fmt check"
 cargo fmt --all -- --check
 
 echo "=== Gate 2: Cargo clippy (-D warnings) ==="
-cargo clippy --workspace --all-targets --all-features -- -D warnings
+CURRENT_GATE="Gate 2: Cargo clippy (-D warnings)"
+cargo clippy ${CARGO_LOCKED} --workspace --all-targets --all-features -- -D warnings
 
 echo "=== Gate 3: Bare-metal #![no_std], cross-target & Miri checks ==="
+CURRENT_GATE="Gate 3: Bare-metal #![no_std], cross-target & Miri checks"
 INSTALLED_TARGETS="$(rustup target list --installed 2>/dev/null || true)"
 TOOLCHAIN_LIST="$(rustup toolchain list 2>/dev/null || true)"
 
 if grep -Fxq "wasm32-unknown-unknown" <<<"${INSTALLED_TARGETS}"; then
-  cargo check -p xlaxiom-core --no-default-features --target wasm32-unknown-unknown
+  cargo check ${CARGO_LOCKED} -p xlaxiom-core --no-default-features --target wasm32-unknown-unknown
   if [[ -f "crates/xlaxiom-pjrt-abi/Cargo.toml" ]]; then
-    cargo check -p xlaxiom-pjrt-abi --no-default-features --target wasm32-unknown-unknown
+    cargo check ${CARGO_LOCKED} -p xlaxiom-pjrt-abi --no-default-features --target wasm32-unknown-unknown
   fi
 else
   echo "WARNING: wasm32-unknown-unknown target not installed; skipping bare-metal check."
 fi
 
 if grep -Fxq "wasm32-wasip2" <<<"${INSTALLED_TARGETS}"; then
-  cargo check --workspace --target wasm32-wasip2
+  cargo check ${CARGO_LOCKED} --workspace --target wasm32-wasip2
 else
   echo "WARNING: wasm32-wasip2 target not installed; skipping wasip2 check."
 fi
 
 if grep -Fxq "x86_64-unknown-linux-gnu" <<<"${INSTALLED_TARGETS}"; then
-  cargo check --workspace --target x86_64-unknown-linux-gnu
+  cargo check ${CARGO_LOCKED} --workspace --target x86_64-unknown-linux-gnu
 elif grep -Fq "stable-x86_64-pc-windows-msvc" <<<"${TOOLCHAIN_LIST}" && rustup target list --installed --toolchain stable-x86_64-pc-windows-msvc 2>/dev/null | grep -Fx "x86_64-unknown-linux-gnu" >/dev/null; then
-  cargo +stable-x86_64-pc-windows-msvc check --workspace --target x86_64-unknown-linux-gnu
+  cargo +stable-x86_64-pc-windows-msvc check ${CARGO_LOCKED} --workspace --target x86_64-unknown-linux-gnu
 else
   echo "WARNING: x86_64-unknown-linux-gnu target not installed; skipping Linux target check."
 fi
 
 if [[ -f "crates/xlaxiom-pjrt-abi/Cargo.toml" ]]; then
   if grep -Fq "nightly-x86_64-pc-windows-msvc" <<<"${TOOLCHAIN_LIST}" && rustup component list --installed --toolchain nightly-x86_64-pc-windows-msvc 2>/dev/null | grep -E "^miri" >/dev/null; then
-    cargo +nightly-x86_64-pc-windows-msvc miri test -p xlaxiom-pjrt-abi
-    cargo +nightly-x86_64-pc-windows-msvc miri test -p xlaxiom-pjrt-abi --no-default-features
+    cargo +nightly-x86_64-pc-windows-msvc miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi
+    cargo +nightly-x86_64-pc-windows-msvc miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi --no-default-features
   elif grep -Eq "^nightly\b" <<<"${TOOLCHAIN_LIST}" && rustup component list --installed --toolchain nightly 2>/dev/null | grep -E "^miri" >/dev/null; then
-    cargo +nightly miri test -p xlaxiom-pjrt-abi
-    cargo +nightly miri test -p xlaxiom-pjrt-abi --no-default-features
+    cargo +nightly miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi
+    cargo +nightly miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi --no-default-features
   else
     echo "WARNING: nightly miri component not installed; skipping Miri UB check."
   fi
 fi
 
 echo "=== Gate 4: Cargo workspace tests ==="
-cargo test --workspace --all-features
+CURRENT_GATE="Gate 4: Cargo workspace tests"
+cargo test ${CARGO_LOCKED} --workspace --all-features
 
 echo "=== Gate 5: Milestone verification binaries ==="
+CURRENT_GATE="Gate 5: Milestone verification binaries"
 if [[ -f "crates/xlaxiom-ir/src/bin/xlaxiom-diff-fuzz.rs" ]]; then
-  cargo run --release --bin xlaxiom-diff-fuzz
+  cargo run --release ${CARGO_LOCKED} --bin xlaxiom-diff-fuzz
 fi
 if [[ -f "crates/xlaxiom-receipt/src/bin/xlaxiom-receipt-verify.rs" ]]; then
-  cargo run --release --bin xlaxiom-receipt-verify
+  cargo run --release ${CARGO_LOCKED} --bin xlaxiom-receipt-verify
 fi
 if [[ -f "crates/xlaxiom-bench/src/bin/xlaxiom-bench-gate.rs" ]]; then
-  cargo run --release --bin xlaxiom-bench-gate
+  cargo run --release ${CARGO_LOCKED} --bin xlaxiom-bench-gate
+fi
+if [[ -f "crates/xlaxiom-pjrt-abi/src/bin/xlaxiom-compile.rs" ]]; then
+  cargo build --release ${CARGO_LOCKED} --bin xlaxiom-compile
 fi
 
 echo "=== Gate 6: Python verification gates ==="
+CURRENT_GATE="Gate 6: Python verification gates"
 uv lock --check
-if [[ ! -d ".venv" ]]; then
+if [[ ! -x ".venv/bin/ruff" && ! -x ".venv/Scripts/ruff.exe" ]]; then
   uv sync --extra dev --frozen
 fi
 uv run ruff check .
@@ -89,6 +173,7 @@ uv run pytest -q -o junit_family=xunit2 --junitxml="${PYTEST_XML}"
 uv run xlaxiom corpus validate --corpus corpus/findings.json
 
 echo "=== Gate 7: Zero-stub, SPDX, dependency & // SAFETY: static audit ==="
+CURRENT_GATE="Gate 7: Zero-stub, SPDX, dependency & // SAFETY: static audit"
 uv run python - <<'PY'
 from __future__ import annotations
 
@@ -208,5 +293,9 @@ print(
     f"Static audit passed: {len(rs_files)} Rust files and {len(py_files)} Python files verified."
 )
 PY
+
+echo "=== Gate 8: Pre-push secret and local-path scan ==="
+CURRENT_GATE="Gate 8: Pre-push secret and local-path scan"
+uv run python scripts/pre_push_secret_scan.py
 
 echo "=== ALL FALSIFIER GATES PASSED ==="

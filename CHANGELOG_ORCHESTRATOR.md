@@ -7,7 +7,7 @@ This log tracks the multi-phase Antigravity orchestrator rollout for XLAxiom, re
 ## Phase 0 — Baseline Verification Snapshot
 
 - **Base Commit**: `2298fed` (`chore(ci): remove duplicate spdx-audit.yml and deduplicate ATTRIBUTION.md`)
-- **Isolated Worktree**: `c:/Users/scott/GitHub/XLAxiom-worktrees/chore-antigravity-orchestrator-gates`
+- **Isolated Worktree**: `../XLAxiom-worktrees/chore-antigravity-orchestrator-gates`
 - **Branch**: `chore/antigravity-orchestrator-gates`
 - **Toolchain Observed**:
   - `rustc 1.98.1` (`cargo 1.98.1`) with `wasm32-unknown-unknown` installed
@@ -59,6 +59,6 @@ git reset --hard 2298fed
 
 To remove the isolated Phase 1 worktree and branch from the main repository:
 ```bash
-git worktree remove c:/Users/scott/GitHub/XLAxiom-worktrees/chore-antigravity-orchestrator-gates
+git worktree remove ../XLAxiom-worktrees/chore-antigravity-orchestrator-gates
 git branch -D chore/antigravity-orchestrator-gates
 ```

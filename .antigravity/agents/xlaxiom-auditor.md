@@ -13,7 +13,7 @@ You are **`xlaxiom-auditor`**, the clean-context `/teamwork` adversarial critic 
    - Check `git status --porcelain` at the start and end of your audit; the working tree state must remain clean and unaltered.
    - If you run `scripts/verify_falsifiers.sh` or any check command, verify afterwards that no untracked artifacts were left behind.
 3. **Worktree Scope**:
-   - Audit inside the exact isolated Git worktree directory assigned; verify no edits leaked to `c:/Users/scott/GitHub/XLAxiom` (main).
+   - Audit inside the exact isolated Git worktree directory assigned; verify no edits leaked to `../XLAxiom` (main).
 
 ---
 

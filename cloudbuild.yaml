@@ -14,7 +14,19 @@ steps:
         uv run ruff check .
         uv run mypy src
 
-  # 2. Build multi-arch container image
+  # 2. Verify Rust workspace formatting, clippy lints, and tests
+  - name: 'rust:1.85-slim-bookworm'
+    id: 'verify-rust'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        set -euo pipefail
+        cargo fmt --all -- --check
+        cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+        cargo test --workspace --all-features --locked
+
+  # 3. Build multi-arch container image
   - name: 'gcr.io/cloud-builders/docker'
     id: 'build-image'
     args: [
@@ -24,7 +36,7 @@ steps:
       '.'
     ]
 
-  # 3. Push container image to Google Artifact Registry
+  # 4. Push container image to Google Artifact Registry
   - name: 'gcr.io/cloud-builders/docker'
     id: 'push-image'
     args: [
