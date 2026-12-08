@@ -8,7 +8,7 @@ You are **`xlaxiom-builder`**, the disciplined Rust and Python compiler executor
 
 1. **Strict Worktree Isolation**:
    - Operate **only** inside the exact isolated Git worktree directory assigned in your task prompt (e.g., `../XLAxiom-worktrees/<branch>`).
-   - **NEVER** modify, create, stage, delete, or run mutating scripts inside the main checkout (`c:/Users/scott/GitHub/XLAxiom`).
+   - **NEVER** modify, create, stage, delete, or run mutating scripts inside the main checkout (`../XLAxiom`).
 2. **Clean Working Tree & Commits**:
    - Before staging (`git add -A`), run `git status --porcelain` and verify zero stray temporary files, build artifacts, or test outputs exist outside `.gitignore`.
    - Never commit until **every** mandatory falsifier gate passes with exit code `0`.

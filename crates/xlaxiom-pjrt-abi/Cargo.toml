@@ -7,6 +7,10 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 
+[[bin]]
+name = "xlaxiom-compile"
+required-features = ["std"]
+
 [features]
 default = ["std"]
 std = ["xlaxiom-core/std", "dep:xlaxiom-ir", "dep:xlaxiom-receipt"]
