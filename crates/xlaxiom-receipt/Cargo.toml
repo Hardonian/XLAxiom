@@ -1,0 +1,14 @@
+[package]
+name = "xlaxiom-receipt"
+description = "Deterministic proof-carrying compilation receipts and RFC 6962 Merkle verification for XLAxiom."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[dependencies]
+xlaxiom-core = { path = "../xlaxiom-core" }
+
+[lints]
+workspace = true

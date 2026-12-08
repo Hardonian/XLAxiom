@@ -14,6 +14,8 @@ import numpy as np
 from .model import Workload, infer_dtype, infer_shape
 
 _DTYPE_TO_MLIR: dict[str, str] = {
+    "float16": "f16",
+    "bfloat16": "bf16",
     "float32": "f32",
     "float64": "f64",
     "int32": "i32",
@@ -108,10 +110,30 @@ def export_stablehlo(workload: Workload) -> str:
             op_name = op_map[node.op]
             lines.append(f"    {out_ssa} = {op_name} {in_ssas[0]} : {out_type}")
 
+        elif node.op == "square":
+            lines.append(
+                f"    {out_ssa} = stablehlo.multiply {in_ssas[0]}, {in_ssas[0]} : {out_type}"
+            )
+
         elif node.op == "reshape":
             in_type = _mlir_type(shapes[node.inputs[0]], dtypes[node.inputs[0]])
             lines.append(
                 f"    {out_ssa} = stablehlo.reshape {in_ssas[0]} : ({in_type}) -> {out_type}"
+            )
+
+        elif node.op == "transpose":
+            in_shape = shapes[node.inputs[0]]
+            in_type = _mlir_type(in_shape, dtypes[node.inputs[0]])
+            raw_axes = node.params.get("axes")
+            axes = (
+                tuple(reversed(range(len(in_shape))))
+                if raw_axes is None
+                else tuple(int(a) for a in raw_axes)
+            )
+            dims_str = ", ".join(str(a) for a in axes)
+            lines.append(
+                f"    {out_ssa} = stablehlo.transpose {in_ssas[0]}, dims = [{dims_str}] : "
+                f"({in_type}) -> {out_type}"
             )
 
         elif node.op == "matmul":
@@ -123,19 +145,43 @@ def export_stablehlo(workload: Workload) -> str:
                 f"({in0_type}, {in1_type}) -> {out_type}"
             )
 
-        elif node.op in ("sum", "mean"):
-            in_type = _mlir_type(shapes[node.inputs[0]], dtypes[node.inputs[0]])
-            axis = node.params.get("axis")
-            axis_str = f"dimensions = [{axis}]" if axis is not None else "dimensions = []"
+        elif node.op in ("sum", "mean", "prod", "max", "min"):
+            in_shape = shapes[node.inputs[0]]
+            in_type = _mlir_type(in_shape, dtypes[node.inputs[0]])
+            rank = len(in_shape)
+            raw_axis = node.params.get("axis")
+            if raw_axis is None:
+                norm_axes = tuple(range(rank))
+            elif isinstance(raw_axis, int):
+                norm_axes = (raw_axis + rank if raw_axis < 0 else raw_axis,)
+            else:
+                norm_axes = tuple(int(a) + rank if int(a) < 0 else int(a) for a in raw_axis)
+            axis_str = f"dimensions = [{', '.join(str(a) for a in norm_axes)}]"
             elem_dt = _DTYPE_TO_MLIR.get(dtypes[out_name], dtypes[out_name])
+            reducer_op = {
+                "sum": "stablehlo.add",
+                "mean": "stablehlo.add",
+                "prod": "stablehlo.multiply",
+                "max": "stablehlo.maximum",
+                "min": "stablehlo.minimum",
+            }[node.op]
+            keepdims = bool(node.params.get("keepdims", False))
+            reduced_shape = tuple(d for idx, d in enumerate(in_shape) if idx not in norm_axes)
+            reduced_type = _mlir_type(reduced_shape, dtypes[out_name])
+            reduce_target = f"%{out_name}_reduced" if keepdims else out_ssa
             reducer_sig = f"reducer(%arg_a: tensor<{elem_dt}>, %arg_b: tensor<{elem_dt}>) {{"
             lines.append(
-                f"    {out_ssa} = stablehlo.reduce({in_ssas[0]}) across {axis_str} : "
-                f"({in_type}) -> {out_type} {reducer_sig}"
+                f"    {reduce_target} = stablehlo.reduce({in_ssas[0]}) across {axis_str} : "
+                f"({in_type}) -> {reduced_type} {reducer_sig}"
             )
-            lines.append(f"      %red = stablehlo.add %arg_a, %arg_b : tensor<{elem_dt}>")
+            lines.append(f"      %red = {reducer_op} %arg_a, %arg_b : tensor<{elem_dt}>")
             lines.append(f"      stablehlo.return %red : tensor<{elem_dt}>")
             lines.append("    }")
+            if keepdims:
+                lines.append(
+                    f"    {out_ssa} = stablehlo.reshape {reduce_target} : "
+                    f"({reduced_type}) -> {out_type}"
+                )
 
         else:
             # Fallback custom call
