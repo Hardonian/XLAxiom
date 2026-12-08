@@ -262,7 +262,7 @@ impl PJRT_Client {
 
     /// Returns the current SRAM bytes used (`0` for heap-backed clients).
     #[must_use]
-    pub const fn sram_used_bytes(&self) -> usize {
+    pub fn sram_used_bytes(&self) -> usize {
         if self.arena_base.is_null() {
             0
         } else {
@@ -272,7 +272,7 @@ impl PJRT_Client {
 
     /// Returns the peak SRAM bytes observed (`0` for heap-backed clients).
     #[must_use]
-    pub const fn sram_peak_bytes(&self) -> usize {
+    pub fn sram_peak_bytes(&self) -> usize {
         if self.arena_base.is_null() {
             0
         } else {
@@ -319,6 +319,20 @@ pub struct PJRT_LoadedExecutable {
     pub has_receipt: bool,
     pub owned_on_heap: bool,
     pub(crate) payload: *mut c_void,
+}
+
+impl PJRT_LoadedExecutable {
+    /// Constructs an empty uncompiled [`PJRT_LoadedExecutable`] descriptor.
+    #[must_use]
+    pub const fn empty() -> Self {
+        Self {
+            struct_size: size_of::<Self>(),
+            receipt_sha256: [0u8; 32],
+            has_receipt: false,
+            owned_on_heap: false,
+            payload: core::ptr::null_mut(),
+        }
+    }
 }
 
 /// Arguments for `xlaxiom_pjrt_client_create`.

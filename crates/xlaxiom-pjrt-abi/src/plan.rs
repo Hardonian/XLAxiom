@@ -55,6 +55,29 @@ pub(crate) enum BinaryOpKind {
 }
 
 #[derive(Debug, Clone)]
+pub(crate) struct DotGeneralSpec {
+    pub(crate) lhs: usize,
+    pub(crate) rhs: usize,
+    pub(crate) l_dims: [usize; PJRT_MAX_RANK],
+    pub(crate) l_rank: usize,
+    pub(crate) r_dims: [usize; PJRT_MAX_RANK],
+    pub(crate) r_rank: usize,
+    pub(crate) out_dims: [usize; PJRT_MAX_RANK],
+    pub(crate) out_rank: usize,
+    pub(crate) batch_l: [usize; PJRT_MAX_RANK],
+    pub(crate) batch_r: [usize; PJRT_MAX_RANK],
+    pub(crate) batch_count: usize,
+    pub(crate) non_l: [usize; PJRT_MAX_RANK],
+    pub(crate) non_l_count: usize,
+    pub(crate) non_r: [usize; PJRT_MAX_RANK],
+    pub(crate) non_r_count: usize,
+    pub(crate) contract_l: [usize; PJRT_MAX_RANK],
+    pub(crate) contract_r: [usize; PJRT_MAX_RANK],
+    pub(crate) contract_count: usize,
+    pub(crate) dtype: DType,
+}
+
+#[derive(Debug, Clone)]
 pub(crate) enum PlanOpKind {
     Constant {
         bytes: Vec<u8>,
@@ -119,27 +142,7 @@ pub(crate) enum PlanOpKind {
         kind: ReduceKind,
         dtype: DType,
     },
-    DotGeneral {
-        lhs: usize,
-        rhs: usize,
-        l_dims: [usize; PJRT_MAX_RANK],
-        l_rank: usize,
-        r_dims: [usize; PJRT_MAX_RANK],
-        r_rank: usize,
-        out_dims: [usize; PJRT_MAX_RANK],
-        out_rank: usize,
-        batch_l: [usize; PJRT_MAX_RANK],
-        batch_r: [usize; PJRT_MAX_RANK],
-        batch_count: usize,
-        non_l: [usize; PJRT_MAX_RANK],
-        non_l_count: usize,
-        non_r: [usize; PJRT_MAX_RANK],
-        non_r_count: usize,
-        contract_l: [usize; PJRT_MAX_RANK],
-        contract_r: [usize; PJRT_MAX_RANK],
-        contract_count: usize,
-        dtype: DType,
-    },
+    DotGeneral(Box<DotGeneralSpec>),
 }
 
 #[derive(Debug, Clone)]
@@ -582,7 +585,7 @@ impl CompiledPlan {
                         }
                     }
 
-                    PlanOpKind::DotGeneral {
+                    PlanOpKind::DotGeneral(Box::new(DotGeneralSpec {
                         lhs: l_slot,
                         rhs: r_slot,
                         l_dims: slots[l_slot].dims,
@@ -602,7 +605,7 @@ impl CompiledPlan {
                         contract_r,
                         contract_count,
                         dtype: op.ty.dtype,
-                    }
+                    }))
                 }
             };
 
@@ -734,40 +737,20 @@ where
             *kind,
             *dtype,
         ),
-        PlanOpKind::DotGeneral {
-            lhs,
-            rhs,
-            l_dims,
-            l_rank,
-            r_dims,
-            r_rank,
-            out_dims,
-            out_rank,
-            batch_l,
-            batch_r,
-            batch_count,
-            non_l,
-            non_l_count,
-            non_r,
-            non_r_count,
-            contract_l,
-            contract_r,
-            contract_count,
-            dtype,
-        } => eval_dot_general_bytes(
-            read_slot(*lhs),
-            read_slot(*rhs),
+        PlanOpKind::DotGeneral(spec) => eval_dot_general_bytes(
+            read_slot(spec.lhs),
+            read_slot(spec.rhs),
             out,
-            &l_dims[..*l_rank],
-            &r_dims[..*r_rank],
-            &out_dims[..*out_rank],
-            &batch_l[..*batch_count],
-            &batch_r[..*batch_count],
-            &non_l[..*non_l_count],
-            &non_r[..*non_r_count],
-            &contract_l[..*contract_count],
-            &contract_r[..*contract_count],
-            *dtype,
+            &spec.l_dims[..spec.l_rank],
+            &spec.r_dims[..spec.r_rank],
+            &spec.out_dims[..spec.out_rank],
+            &spec.batch_l[..spec.batch_count],
+            &spec.batch_r[..spec.batch_count],
+            &spec.non_l[..spec.non_l_count],
+            &spec.non_r[..spec.non_r_count],
+            &spec.contract_l[..spec.contract_count],
+            &spec.contract_r[..spec.contract_count],
+            spec.dtype,
         ),
     }
 }
@@ -935,9 +918,7 @@ fn read_elem_scalar(bytes: &[u8], idx: usize, dtype: DType) -> Result<ElemScalar
         DType::F64 => ElemScalar::F64(f64::from_bits(u64::from_ne_bytes([
             slice[0], slice[1], slice[2], slice[3], slice[4], slice[5], slice[6], slice[7],
         ]))),
-        DType::I32 => ElemScalar::I32(i32::from_ne_bytes([
-            slice[0], slice[1], slice[2], slice[3],
-        ])),
+        DType::I32 => ElemScalar::I32(i32::from_ne_bytes([slice[0], slice[1], slice[2], slice[3]])),
         DType::I64 => ElemScalar::I64(i64::from_ne_bytes([
             slice[0], slice[1], slice[2], slice[3], slice[4], slice[5], slice[6], slice[7],
         ])),
@@ -1357,10 +1338,8 @@ fn eval_binary_bytes(
         DType::I32 => {
             for i in 0..len {
                 let off = i * 4;
-                let a =
-                    i32::from_ne_bytes([lhs[off], lhs[off + 1], lhs[off + 2], lhs[off + 3]]);
-                let b =
-                    i32::from_ne_bytes([rhs[off], rhs[off + 1], rhs[off + 2], rhs[off + 3]]);
+                let a = i32::from_ne_bytes([lhs[off], lhs[off + 1], lhs[off + 2], lhs[off + 3]]);
+                let b = i32::from_ne_bytes([rhs[off], rhs[off + 1], rhs[off + 2], rhs[off + 3]]);
                 let res = match kind {
                     BinaryOpKind::Add => a.wrapping_add(b),
                     BinaryOpKind::Subtract => a.wrapping_sub(b),
@@ -1478,7 +1457,8 @@ fn eval_broadcast_bytes(
             };
             in_linear += coord * in_strides[in_ax];
         }
-        out[linear * w..(linear + 1) * w].copy_from_slice(&input[in_linear * w..(in_linear + 1) * w]);
+        out[linear * w..(linear + 1) * w]
+            .copy_from_slice(&input[in_linear * w..(in_linear + 1) * w]);
     }
     Ok(())
 }
@@ -1506,7 +1486,8 @@ fn eval_transpose_bytes(
         for (out_d, &in_d) in permutation.iter().enumerate() {
             in_linear += out_coords[out_d] * in_strides[in_d];
         }
-        out[linear * w..(linear + 1) * w].copy_from_slice(&input[in_linear * w..(in_linear + 1) * w]);
+        out[linear * w..(linear + 1) * w]
+            .copy_from_slice(&input[in_linear * w..(in_linear + 1) * w]);
     }
     Ok(())
 }

@@ -3,6 +3,16 @@
 version = 3
 
 [[package]]
+name = "xlaxiom-bench"
+version = "3.2.0"
+dependencies = [
+ "xlaxiom-core",
+ "xlaxiom-ir",
+ "xlaxiom-pjrt-abi",
+ "xlaxiom-receipt",
+]
+
+[[package]]
 name = "xlaxiom-core"
 version = "3.2.0"
 
@@ -11,6 +21,15 @@ name = "xlaxiom-ir"
 version = "3.2.0"
 dependencies = [
  "xlaxiom-core",
+]
+
+[[package]]
+name = "xlaxiom-pjrt-abi"
+version = "3.2.0"
+dependencies = [
+ "xlaxiom-core",
+ "xlaxiom-ir",
+ "xlaxiom-receipt",
 ]
 
 [[package]]

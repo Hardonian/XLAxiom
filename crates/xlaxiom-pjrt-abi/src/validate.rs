@@ -56,7 +56,13 @@ impl_abi_sized_struct!(
 /// Checks `!ptr.is_null()`, `ptr.is_aligned()`, `min_struct_size >= size_of::<T>()`, and
 /// reads only the leading `struct_size: usize` word first so truncated caller structs are
 /// rejected cleanly without forming an out-of-bounds `&mut T`.
-pub fn validate_args_ptr<'a, T: AbiSizedStruct>(
+///
+/// # Safety
+/// Any non-null, aligned `ptr` must point to at least one readable `usize` (`struct_size`) and,
+/// if `struct_size >= min_struct_size`, to a valid writable `T` disjoint from other mutable refs.
+// SAFETY: Marks raw-pointer dereference boundary `unsafe fn`; checks non-null, alignment, and
+// leading `struct_size` before forming `&'a mut T`.
+pub unsafe fn validate_args_ptr<'a, T: AbiSizedStruct>(
     ptr: *mut T,
     min_struct_size: usize,
 ) -> Result<&'a mut T, PJRT_Error_Code> {
@@ -76,7 +82,13 @@ pub fn validate_args_ptr<'a, T: AbiSizedStruct>(
 }
 
 /// Validates an immutable ABI struct pointer before forming `&'a T`.
-pub fn validate_args_const_ptr<'a, T: AbiSizedStruct>(
+///
+/// # Safety
+/// Any non-null, aligned `ptr` must point to at least one readable `usize` (`struct_size`) and,
+/// if `struct_size >= min_struct_size`, to a valid immutable `T` for lifetime `'a`.
+// SAFETY: Marks raw-pointer dereference boundary `unsafe fn`; checks non-null, alignment, and
+// leading `struct_size` before forming `&'a T`.
+pub unsafe fn validate_args_const_ptr<'a, T: AbiSizedStruct>(
     ptr: *const T,
     min_struct_size: usize,
 ) -> Result<&'a T, PJRT_Error_Code> {
@@ -95,7 +107,15 @@ pub fn validate_args_const_ptr<'a, T: AbiSizedStruct>(
 }
 
 /// Validates a non-empty or empty raw slice pointer `(ptr, len)` before creating `&'a [T]`.
-pub fn validate_slice_ptr<'a, T>(ptr: *const T, len: usize) -> Result<&'a [T], PJRT_Error_Code> {
+///
+/// # Safety
+/// For `len > 0`, non-null aligned `ptr` must reference `len` initialized `T` elements valid for `'a`.
+// SAFETY: Marks raw-slice dereference boundary `unsafe fn`; checks non-null, alignment, and
+// byte-length overflow before calling `slice::from_raw_parts`.
+pub unsafe fn validate_slice_ptr<'a, T>(
+    ptr: *const T,
+    len: usize,
+) -> Result<&'a [T], PJRT_Error_Code> {
     if len == 0 {
         if !ptr.is_null() && !ptr.is_aligned() {
             return Err(PJRT_Error_Code::InvalidArgument);
@@ -117,7 +137,13 @@ pub fn validate_slice_ptr<'a, T>(ptr: *const T, len: usize) -> Result<&'a [T], P
 }
 
 /// Validates a non-empty or empty mutable raw slice pointer `(ptr, len)` before creating `&'a mut [T]`.
-pub fn validate_mut_slice_ptr<'a, T>(
+///
+/// # Safety
+/// For `len > 0`, non-null aligned `ptr` must reference `len` writable, non-aliased `T` elements
+/// valid for `'a`.
+// SAFETY: Marks mutable raw-slice dereference boundary `unsafe fn`; checks non-null, alignment,
+// and byte-length overflow before calling `slice::from_raw_parts_mut`.
+pub unsafe fn validate_mut_slice_ptr<'a, T>(
     ptr: *mut T,
     len: usize,
 ) -> Result<&'a mut [T], PJRT_Error_Code> {
@@ -282,9 +308,11 @@ mod tests {
     #[test]
     fn validate_args_ptr_rejects_null_unaligned_and_truncated() {
         let null_ptr: *mut PJRT_Client_Create_Args = core::ptr::null_mut();
+        // SAFETY: `null_ptr` is null and rejected before any dereference.
         assert_eq!(
-            validate_args_ptr(null_ptr, size_of::<PJRT_Client_Create_Args>()),
-            Err(PJRT_Error_Code::InvalidArgument)
+            unsafe { validate_args_ptr(null_ptr, size_of::<PJRT_Client_Create_Args>()) }
+                .unwrap_err(),
+            PJRT_Error_Code::InvalidArgument
         );
 
         // Unaligned pointer check.
@@ -292,29 +320,34 @@ mod tests {
         let byte_ptr = raw.as_mut_ptr().cast::<u8>();
         // SAFETY: `byte_ptr.add(1)` is within `raw`'s 16-word stack buffer.
         let unaligned = unsafe { byte_ptr.add(1).cast::<PJRT_Client_Create_Args>() };
+        // SAFETY: `unaligned` points inside `raw`; rejected by alignment check before dereference.
         assert_eq!(
-            validate_args_ptr(unaligned, size_of::<PJRT_Client_Create_Args>()),
-            Err(PJRT_Error_Code::InvalidArgument)
+            unsafe { validate_args_ptr(unaligned, size_of::<PJRT_Client_Create_Args>()) }
+                .unwrap_err(),
+            PJRT_Error_Code::InvalidArgument
         );
 
         // Truncated struct containing ONLY the leading `struct_size` word (must pass Miri cleanly!).
         let mut tiny = [size_of::<usize>(); 1];
         let tiny_ptr = tiny.as_mut_ptr().cast::<PJRT_Client_Create_Args>();
+        // SAFETY: `tiny_ptr` points to a readable `usize` (`struct_size`) and is rejected before forming `&mut T`.
         assert_eq!(
-            validate_args_ptr(tiny_ptr, size_of::<PJRT_Client_Create_Args>()),
-            Err(PJRT_Error_Code::InvalidArgument)
+            unsafe { validate_args_ptr(tiny_ptr, size_of::<PJRT_Client_Create_Args>()) }
+                .unwrap_err(),
+            PJRT_Error_Code::InvalidArgument
         );
 
         // Valid struct succeeds.
         let mut valid = PJRT_Client_Create_Args::new(PJRT_Platform_Kind::Cpu);
-        let res = validate_args_ptr(&mut valid, size_of::<PJRT_Client_Create_Args>());
+        // SAFETY: `valid` is a complete stack-allocated `PJRT_Client_Create_Args`.
+        let res = unsafe { validate_args_ptr(&mut valid, size_of::<PJRT_Client_Create_Args>()) };
         assert!(res.is_ok());
     }
 
     #[test]
     fn validate_host_buffer_bytes_checks_overflow_alignment_and_overlap() {
         let shape = Shape::new(vec![4]).unwrap();
-        let mut a = [1.0_f32, 2.0, 3.0, 4.0];
+        let a = [1.0_f32, 2.0, 3.0, 4.0];
         let mut b = [0.0_f32; 4];
 
         assert_eq!(

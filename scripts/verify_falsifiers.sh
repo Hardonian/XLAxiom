@@ -19,14 +19,43 @@ cargo fmt --all -- --check
 echo "=== Gate 2: Cargo clippy (-D warnings) ==="
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-echo "=== Gate 3: Bare-metal #![no_std] check ==="
-if rustup target list --installed | grep -qx "wasm32-unknown-unknown"; then
+echo "=== Gate 3: Bare-metal #![no_std], cross-target & Miri checks ==="
+INSTALLED_TARGETS="$(rustup target list --installed 2>/dev/null || true)"
+TOOLCHAIN_LIST="$(rustup toolchain list 2>/dev/null || true)"
+
+if grep -Fxq "wasm32-unknown-unknown" <<<"${INSTALLED_TARGETS}"; then
   cargo check -p xlaxiom-core --no-default-features --target wasm32-unknown-unknown
   if [[ -f "crates/xlaxiom-pjrt-abi/Cargo.toml" ]]; then
     cargo check -p xlaxiom-pjrt-abi --no-default-features --target wasm32-unknown-unknown
   fi
 else
   echo "WARNING: wasm32-unknown-unknown target not installed; skipping bare-metal check."
+fi
+
+if grep -Fxq "wasm32-wasip2" <<<"${INSTALLED_TARGETS}"; then
+  cargo check --workspace --target wasm32-wasip2
+else
+  echo "WARNING: wasm32-wasip2 target not installed; skipping wasip2 check."
+fi
+
+if grep -Fxq "x86_64-unknown-linux-gnu" <<<"${INSTALLED_TARGETS}"; then
+  cargo check --workspace --target x86_64-unknown-linux-gnu
+elif grep -Fq "stable-x86_64-pc-windows-msvc" <<<"${TOOLCHAIN_LIST}" && rustup target list --installed --toolchain stable-x86_64-pc-windows-msvc 2>/dev/null | grep -Fx "x86_64-unknown-linux-gnu" >/dev/null; then
+  cargo +stable-x86_64-pc-windows-msvc check --workspace --target x86_64-unknown-linux-gnu
+else
+  echo "WARNING: x86_64-unknown-linux-gnu target not installed; skipping Linux target check."
+fi
+
+if [[ -f "crates/xlaxiom-pjrt-abi/Cargo.toml" ]]; then
+  if grep -Fq "nightly-x86_64-pc-windows-msvc" <<<"${TOOLCHAIN_LIST}" && rustup component list --installed --toolchain nightly-x86_64-pc-windows-msvc 2>/dev/null | grep -E "^miri" >/dev/null; then
+    cargo +nightly-x86_64-pc-windows-msvc miri test -p xlaxiom-pjrt-abi
+    cargo +nightly-x86_64-pc-windows-msvc miri test -p xlaxiom-pjrt-abi --no-default-features
+  elif grep -Eq "^nightly\b" <<<"${TOOLCHAIN_LIST}" && rustup component list --installed --toolchain nightly 2>/dev/null | grep -E "^miri" >/dev/null; then
+    cargo +nightly miri test -p xlaxiom-pjrt-abi
+    cargo +nightly miri test -p xlaxiom-pjrt-abi --no-default-features
+  else
+    echo "WARNING: nightly miri component not installed; skipping Miri UB check."
+  fi
 fi
 
 echo "=== Gate 4: Cargo workspace tests ==="
@@ -77,6 +106,7 @@ rs_files = sorted(crates_dir.rglob("*.rs")) if crates_dir.exists() else []
 py_files = sorted(src_dir.rglob("*.py")) if src_dir.exists() else []
 
 unsafe_item_re = re.compile(r"\bunsafe\s*(?:\{|fn\b|impl\b|trait\b|extern\b)")
+arch_lockin_re = re.compile(r"\btarget_arch\b|\b(?:global_)?asm!")
 issue_ref_re = re.compile(r"#\d+|https://")
 rs_vacuous_re = re.compile(r"\bassert!\(\s*true\s*(?:,|\))|\bassert_eq!\(\s*true\s*,\s*true\s*(?:,|\))")
 py_vacuous_re = re.compile(r"\bassert\s+True\b")
@@ -136,6 +166,11 @@ for rs_path in rs_files:
 
         if rs_vacuous_re.search(code_part):
             errors.append(f"{rs_path}:{lineno}: vacuous Rust assertion")
+
+        if arch_lockin_re.search(code_part):
+            errors.append(
+                f"{rs_path}:{lineno}: architecture lock-in ('target_arch', 'asm!', or 'global_asm!') forbidden for ARM64/Termux portability"
+            )
 
         if (
             "#![forbid(unsafe_code)]" in stripped
