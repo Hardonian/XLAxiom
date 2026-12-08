@@ -24,6 +24,11 @@ jobs:
       - name: Set up Python
         run: uv python install 3.12
 
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
       - name: Sync dependencies
         run: uv sync --frozen --extra dev
 
@@ -33,6 +38,9 @@ jobs:
           uv run ruff format --check .
           uv run mypy src
           uv run pytest -q
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+          cargo test --workspace --all-features --locked
 
       - name: Build distributions
         run: uv build
@@ -49,7 +57,7 @@ jobs:
           skip-existing: true
 
       - name: Create GitHub Release
-        if: always()
+        if: success()
         uses: softprops/action-gh-release@v3
         with:
           files: |
