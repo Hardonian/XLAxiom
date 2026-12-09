@@ -8,7 +8,26 @@ from __future__ import annotations
 
 import argparse
 
-COMMANDS: tuple[str, ...] = ('doctor', 'trace', 'triage', 'generate', 'run', 'diff', 'lint-checkpoint', 'quant-audit', 'ci-gate', 'snapshot', 'checkpoint-audit', 'compare', 'outcomes', 'minimize', 'reproduce', 'report', 'benchmark', 'hlo')
+COMMANDS: tuple[str, ...] = (
+    "doctor",
+    "trace",
+    "triage",
+    "generate",
+    "run",
+    "diff",
+    "lint-checkpoint",
+    "quant-audit",
+    "ci-gate",
+    "snapshot",
+    "checkpoint-audit",
+    "compare",
+    "outcomes",
+    "minimize",
+    "reproduce",
+    "report",
+    "benchmark",
+    "hlo",
+)
 
 
 def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:

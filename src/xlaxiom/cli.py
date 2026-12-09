@@ -27,7 +27,8 @@ from .attestation import (
 )
 from .bisect import bisect_versions
 from .bundle import create_bundle, run_bundle, validate_bundle
-from .campaign import CAMPAIGN_PROFILES, configure_campaign, run_cpu_campaign
+from .campaign import CAMPAIGN_PROFILES as CAMPAIGN_PROFILES
+from .campaign import configure_campaign, run_cpu_campaign
 from .ci import evaluate_ci_gate
 from .comparison import Classification
 from .cuda import cuda_capability, driver_capability, recommended_variant
@@ -82,7 +83,9 @@ from .historical_matrix import run_hyperbolic_matrix
 from .ledger import completed_shard, load_ledger, save_shard
 from .matrix import run_matrix, run_relation_matrix
 from .metamorphic import (
-    PROPERTY_BACKENDS,
+    PROPERTY_BACKENDS as PROPERTY_BACKENDS,
+)
+from .metamorphic import (
     MetamorphicEvidenceError,
     MetamorphicPropertyError,
     build_property_artifact,

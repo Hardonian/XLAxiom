@@ -8,7 +8,28 @@ from __future__ import annotations
 
 import argparse
 
-COMMANDS: tuple[str, ...] = ('bisect', 'attest', 'environment', 'runtime', 'cache', 'stability', 'readiness', 'efficiency', 'historical', 'historical-study', 'historical-matrix', 'gradient', 'gradient-campaign', 'gradient-compare', 'campaign', 'property', 'relation', 'matrix', 'bundle', 'corpus')
+COMMANDS: tuple[str, ...] = (
+    "bisect",
+    "attest",
+    "environment",
+    "runtime",
+    "cache",
+    "stability",
+    "readiness",
+    "efficiency",
+    "historical",
+    "historical-study",
+    "historical-matrix",
+    "gradient",
+    "gradient-campaign",
+    "gradient-compare",
+    "campaign",
+    "property",
+    "relation",
+    "matrix",
+    "bundle",
+    "corpus",
+)
 
 
 def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:

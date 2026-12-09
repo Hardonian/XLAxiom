@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>XLAxiom Sample — Attention Output Tensor Diff</title>
+<style>
+:root{color-scheme:light dark;
+--bg:#f5f7fa;--panel:#fff;--panel2:#f1f4f8;--fg:#0f172a;--muted:#536176;--border:#dbe2ea;
+--accent:#2563eb;--pass:#047857;--warn:#b45309;--fail:#b91c1c;--pass-bg:#d1fae5;
+--warn-bg:#fef3c7;--fail-bg:#fee2e2;--code-bg:#0f172a;--code-fg:#e2e8f0;--bar:#2563eb;
+--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"Cascadia Mono",Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+--bg:#0b1020;--panel:#121a2b;--panel2:#18223a;--fg:#e5ecf5;--muted:#9aa8bd;--border:#2a3652;
+--accent:#60a5fa;--pass:#34d399;--warn:#fbbf24;--fail:#f87171;--pass-bg:#064e3b;
+--warn-bg:#78350f;--fail-bg:#7f1d1d;--code-bg:#060a14;--bar:#60a5fa}}
+:root[data-theme=dark]{
+--bg:#0b1020;--panel:#121a2b;--panel2:#18223a;--fg:#e5ecf5;--muted:#9aa8bd;--border:#2a3652;
+--accent:#60a5fa;--pass:#34d399;--warn:#fbbf24;--fail:#f87171;--pass-bg:#064e3b;
+--warn-bg:#78350f;--fail-bg:#7f1d1d;--code-bg:#060a14;--bar:#60a5fa}
+.xla-report{font-family:var(--font);background:var(--bg);color:var(--fg);margin:0;
+padding:24px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.xla-report *{box-sizing:border-box}
+.xla-wrap{max-width:1200px;margin:0 auto;background:var(--panel);border:1px solid var(--border);
+border-radius:14px;padding:28px}
+.xla-head{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start;
+border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:20px}
+.xla-head h1{margin:0;font-size:1.4rem;letter-spacing:-.01em}
+.xla-sub{color:var(--muted);font-size:.85rem;margin-top:4px}
+.xla-actions{display:flex;gap:8px;align-items:center}
+.xla-badge{display:inline-block;padding:5px 12px;border-radius:999px;font-weight:700;
+font-size:.78rem;letter-spacing:.03em}
+.s-pass{color:var(--pass)}.s-warn{color:var(--warn)}.s-fail{color:var(--fail)}
+.xla-badge.s-pass,.xla-tag.s-pass{background:var(--pass-bg)}
+.xla-badge.s-warn,.xla-tag.s-warn{background:var(--warn-bg)}
+.xla-badge.s-fail,.xla-tag.s-fail{background:var(--fail-bg)}
+.xla-btn{font:inherit;font-size:.8rem;font-weight:600;padding:6px 12px;border-radius:8px;
+border:1px solid var(--border);background:var(--panel2);color:var(--fg);cursor:pointer}
+.xla-btn:hover{border-color:var(--accent)}
+.xla-btn:focus-visible,.xla-input:focus-visible,th button:focus-visible{
+outline:2px solid var(--accent);outline-offset:2px}
+.xla-btn[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.xla-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;
+margin-bottom:24px}
+.xla-card{background:var(--panel2);border:1px solid var(--border);border-radius:10px;
+padding:12px 16px;border-left:4px solid var(--border)}
+.xla-card.s-pass{border-left-color:var(--pass)}.xla-card.s-warn{border-left-color:var(--warn)}
+.xla-card.s-fail{border-left-color:var(--fail)}
+.xla-k{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;
+color:var(--muted)}
+.xla-v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:1.25rem;
+font-weight:700;margin-top:4px;color:var(--fg)}
+.xla-diag{background:var(--panel2);border:1px solid var(--border);border-radius:10px;
+padding:12px 16px;margin-bottom:20px}
+.xla-diag p{margin:4px 0 0;font-weight:600}
+h2.xla-h{font-size:1rem;margin:28px 0 10px}
+.xla-chart{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px}
+.xla-chart svg{width:100%;height:auto;display:block;max-width:720px}
+.xla-chart text{fill:var(--muted);font-family:var(--mono);font-size:11px}
+.xla-chart .lbl{fill:var(--fg);font-weight:600}
+.xla-chart .grid{stroke:var(--border)}.xla-chart .axis{stroke:var(--muted)}
+.xla-chart .bar{fill:var(--bar)}
+.xla-code{position:relative}
+.xla-code pre{background:var(--code-bg);color:var(--code-fg);padding:16px;border-radius:10px;
+overflow-x:auto;font-family:var(--mono);font-size:.82rem;line-height:1.45;margin:0}
+.xla-code .xla-btn{position:absolute;top:8px;right:8px}
+.xla-heat{display:flex;height:28px;border-radius:6px;overflow:hidden;border:1px solid var(--border)}
+.xla-heat a{flex:1 1 0;min-width:2px;display:block}
+.xla-heat a:hover,.xla-heat a:focus{outline:2px solid var(--fg);outline-offset:-2px}
+.xla-legend{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);
+font-family:var(--mono);margin-top:4px}
+.xla-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.xla-input{flex:1;min-width:220px;font:inherit;font-size:.88rem;padding:8px 12px;border-radius:8px;
+border:1px solid var(--border);background:var(--panel);color:var(--fg)}
+.xla-table-wrap{overflow:auto;max-height:640px;border:1px solid var(--border);border-radius:10px}
+table.xla-t{width:100%;border-collapse:collapse;font-size:.82rem}
+.xla-t th{position:sticky;top:0;background:var(--panel2);text-align:left;
+border-bottom:1px solid var(--border);padding:0;white-space:nowrap;z-index:1}
+.xla-t th button{all:unset;cursor:pointer;display:block;padding:9px 10px;font-weight:600;
+color:var(--muted);width:100%;box-sizing:border-box}
+.xla-t th[aria-sort=ascending] button::after{content:" ▲"}
+.xla-t th[aria-sort=descending] button::after{content:" ▼"}
+.xla-t td{padding:7px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+.xla-t td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;
+white-space:nowrap}
+.xla-t td.name{font-family:var(--mono);font-weight:600;word-break:break-all}
+.xla-t td.diag{color:var(--muted);min-width:220px}
+.xla-t tr:hover td,.xla-t tr:target td{background:var(--panel2)}
+.xla-tag{display:inline-block;padding:1px 7px;border-radius:5px;font-size:.7rem;font-weight:700}
+.xla-list{font-family:var(--mono);font-size:.8rem;margin:6px 0 0 18px;padding:0}
+.xla-empty{padding:16px;color:var(--muted);text-align:center}
+.xla-foot{margin-top:24px;color:var(--muted);font-size:.75rem}
+@media (max-width:640px){.xla-report{padding:8px}.xla-wrap{padding:16px}}
+@media print{.xla-report{background:#fff;color:#000;padding:0}
+.xla-wrap{border:none;padding:0;max-width:none}
+.xla-actions,.xla-controls,.xla-code .xla-btn{display:none}
+.xla-table-wrap{max-height:none;overflow:visible}.xla-t th{position:static}
+.xla-card,.xla-chart,.xla-diag{break-inside:avoid}
+.xla-code pre{background:#f4f4f4;color:#000;white-space:pre-wrap}}
+</style>
+</head>
+<body class="xla-report" style="margin:0">
+<main class="xla-wrap">
+<header class="xla-head">
+<div>
+<h1>XLAxiom Sample — Attention Output Tensor Diff</h1>
+<div class="xla-sub">Shape (128, 64) vs (128, 64) · dtype float32 vs float32</div>
+</div>
+<div class="xla-actions"><span class="xla-badge s-fail" role="status">DISCREPANCY DETECTED</span><button type="button" class="xla-btn" data-act="theme" aria-pressed="false" aria-label="Toggle light/dark theme">◐ Theme</button></div>
+</header>
+<section class="xla-diag" aria-label="Root-cause diagnosis"><div class="xla-k">Root-cause diagnosis</div><p>Catastrophic cancellation: 12 elements experienced precision loss (max rel diff: 8.96e+01)</p></section><section class="xla-grid" aria-label="Key metrics"><div class="xla-card s-fail"><div class="xla-k">Max Absolute Error</div><div class="xla-v s-fail">2.135e-02</div></div><div class="xla-card s-fail"><div class="xla-k">Max rel error</div><div class="xla-v s-fail">8.959e+01</div></div><div class="xla-card s-warn"><div class="xla-k">Signal-to-Noise Ratio</div><div class="xla-v s-warn">68.1 dB</div></div><div class="xla-card s-pass"><div class="xla-k">Cosine similarity</div><div class="xla-v">1.000000</div></div><div class="xla-card s-fail"><div class="xla-k">Mismatched</div><div class="xla-v s-fail">5,516 / 8,192 (67.33%)</div></div><div class="xla-card"><div class="xla-k">RMS error</div><div class="xla-v">3.863e-04</div></div><div class="xla-card"><div class="xla-k">Mean abs error</div><div class="xla-v">1.668e-04</div></div><div class="xla-card s-pass"><div class="xla-k">NaN / Inf / sign flips</div><div class="xla-v">0 / 0 / 0</div></div></section><h2 class="xla-h">Absolute error percentiles</h2><figure class="xla-chart" style="margin:0"><svg viewBox="0 0 560 240" role="img" aria-label="Absolute error percentiles (log₁₀ scale): p50 1.33e-04, p90 3.32e-04, p99 5.31e-04, max 2.14e-02"><line class="grid" x1="64" x2="544" y1="200.0" y2="200.0"/><text x="58" y="204.0" text-anchor="end">1e-4</text><line class="grid" x1="64" x2="544" y1="140.0" y2="140.0"/><text x="58" y="144.0" text-anchor="end">1e-3</text><line class="grid" x1="64" x2="544" y1="80.0" y2="80.0"/><text x="58" y="84.0" text-anchor="end">1e-2</text><line class="grid" x1="64" x2="544" y1="20.0" y2="20.0"/><text x="58" y="24.0" text-anchor="end">1e-1</text><rect class="bar" x="94.0" y="192.5" width="60.0" height="7.5" rx="3"><title>p50: 1.333e-04</title></rect><text class="lbl" x="124.0" y="186.5" text-anchor="middle">1.33e-04</text><text x="124.0" y="216" text-anchor="middle">p50</text><rect class="bar" x="214.0" y="168.7" width="60.0" height="31.3" rx="3"><title>p90: 3.322e-04</title></rect><text class="lbl" x="244.0" y="162.7" text-anchor="middle">3.32e-04</text><text x="244.0" y="216" text-anchor="middle">p90</text><rect class="bar" x="334.0" y="156.5" width="60.0" height="43.5" rx="3"><title>p99: 5.314e-04</title></rect><text class="lbl" x="364.0" y="150.5" text-anchor="middle">5.31e-04</text><text x="364.0" y="216" text-anchor="middle">p99</text><rect class="bar" x="454.0" y="60.2" width="60.0" height="139.8" rx="3"><title>max: 2.135e-02</title></rect><text class="lbl" x="484.0" y="54.2" text-anchor="middle">2.14e-02</text><text x="484.0" y="216" text-anchor="middle">max</text><line class="axis" x1="64" x2="64" y1="20" y2="200"/><line class="axis" x1="64" x2="544" y1="200" y2="200"/><text x="14" y="110" text-anchor="middle" transform="rotate(-90 14 110)">|error| (log₁₀)</text><text x="304" y="234" text-anchor="middle">percentile</text></svg></figure><h2 class="xla-h">Standalone Minimal Reproduction Script</h2><div class="xla-code"><button type="button" class="xla-btn" data-act="copy" data-target="xla-repro" aria-label="Copy reproduction script to clipboard">Copy</button><pre><code id="xla-repro">import numpy as np
+from xlaxiom import assert_close
+
+# Shape: (128, 64), Dtype: float32
+actual = ...  # Replace with evaluated function output
+desired = ... # Replace with reference baseline output
+
+assert_close(actual, desired, rtol=0.0001, atol=1e-05)
+</code></pre></div>
+<footer class="xla-foot">Generated by XLAxiom · self-contained offline report</footer>
+</main>
+<script>
+(function(){
+var root=document.currentScript&&document.currentScript.closest('.xla-report');
+if(!root)return;
+var tb=root.querySelector('[data-act=theme]');
+if(tb){tb.addEventListener('click',function(){
+var d=document.documentElement,cur=d.getAttribute('data-theme');
+var dark=cur?cur==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;
+d.setAttribute('data-theme',dark?'light':'dark');tb.setAttribute('aria-pressed',String(!dark));});}
+root.querySelectorAll('[data-act=copy]').forEach(function(b){b.addEventListener('click',function(){
+var t=root.querySelector('#'+b.getAttribute('data-target')).textContent;
+var done=function(){b.textContent='Copied ✓';setTimeout(function(){b.textContent='Copy';},1500);};
+if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done);}
+else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();
+try{document.execCommand('copy');done();}catch(e){}document.body.removeChild(a);}});});
+var tbody=root.querySelector('tbody[data-rows]');if(!tbody)return;
+var q=root.querySelector('[data-act=search]'),filt='all',count=root.querySelector('[data-count]');
+function apply(){var s=(q&&q.value||'').toLowerCase(),n=0;
+tbody.querySelectorAll('tr').forEach(function(r){
+var ok=r.getAttribute('data-name').indexOf(s)>=0&&
+(filt==='all'||r.getAttribute('data-status')===filt);
+r.hidden=!ok;if(ok)n++;});if(count)count.textContent=n+' shown';}
+if(q)q.addEventListener('input',apply);
+root.querySelectorAll('[data-filter]').forEach(function(b){b.addEventListener('click',function(){
+filt=b.getAttribute('data-filter');
+root.querySelectorAll('[data-filter]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});
+apply();});});
+root.querySelectorAll('th[data-col]').forEach(function(th){th.querySelector('button').addEventListener('click',function(){
+var col=+th.getAttribute('data-col'),type=th.getAttribute('data-type');
+var dir=th.getAttribute('aria-sort')==='ascending'?'descending':'ascending';
+root.querySelectorAll('th[data-col]').forEach(function(x){x.removeAttribute('aria-sort');});
+th.setAttribute('aria-sort',dir);var m=dir==='ascending'?1:-1;
+var rows=Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+rows.sort(function(a,b){
+var x=a.children[col].getAttribute('data-v'),y=b.children[col].getAttribute('data-v');
+if(type==='num'){x=parseFloat(x);y=parseFloat(y);if(isNaN(x))x=-Infinity;if(isNaN(y))y=-Infinity;
+return x===y?0:(x<y?-m:m);}return x.localeCompare(y)*m;});
+rows.forEach(function(r){tbody.appendChild(r);});});});
+apply();})();
+</script>
+</body>
+</html>

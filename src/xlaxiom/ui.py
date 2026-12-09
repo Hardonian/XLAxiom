@@ -120,8 +120,8 @@ font-size:.78rem;letter-spacing:.03em}
 .xla-btn{font:inherit;font-size:.8rem;font-weight:600;padding:6px 12px;border-radius:8px;
 border:1px solid var(--border);background:var(--panel2);color:var(--fg);cursor:pointer}
 .xla-btn:hover{border-color:var(--accent)}
-.xla-btn:focus-visible,.xla-input:focus-visible,th button:focus-visible{outline:2px solid var(--accent);
-outline-offset:2px}
+.xla-btn:focus-visible,.xla-input:focus-visible,th button:focus-visible{
+outline:2px solid var(--accent);outline-offset:2px}
 .xla-btn[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
 .xla-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;
 margin-bottom:24px}
@@ -175,7 +175,8 @@ white-space:nowrap}
 .xla-foot{margin-top:24px;color:var(--muted);font-size:.75rem}
 @media (max-width:640px){.xla-report{padding:8px}.xla-wrap{padding:16px}}
 @media print{.xla-report{background:#fff;color:#000;padding:0}
-.xla-wrap{border:none;padding:0;max-width:none}.xla-actions,.xla-controls,.xla-code .xla-btn{display:none}
+.xla-wrap{border:none;padding:0;max-width:none}
+.xla-actions,.xla-controls,.xla-code .xla-btn{display:none}
 .xla-table-wrap{max-height:none;overflow:visible}.xla-t th{position:static}
 .xla-card,.xla-chart,.xla-diag{break-inside:avoid}
 .xla-code pre{background:#f4f4f4;color:#000;white-space:pre-wrap}}
@@ -200,7 +201,8 @@ var tbody=root.querySelector('tbody[data-rows]');if(!tbody)return;
 var q=root.querySelector('[data-act=search]'),filt='all',count=root.querySelector('[data-count]');
 function apply(){var s=(q&&q.value||'').toLowerCase(),n=0;
 tbody.querySelectorAll('tr').forEach(function(r){
-var ok=r.getAttribute('data-name').indexOf(s)>=0&&(filt==='all'||r.getAttribute('data-status')===filt);
+var ok=r.getAttribute('data-name').indexOf(s)>=0&&
+(filt==='all'||r.getAttribute('data-status')===filt);
 r.hidden=!ok;if(ok)n++;});if(count)count.textContent=n+' shown';}
 if(q)q.addEventListener('input',apply);
 root.querySelectorAll('[data-filter]').forEach(function(b){b.addEventListener('click',function(){
@@ -213,7 +215,8 @@ var dir=th.getAttribute('aria-sort')==='ascending'?'descending':'ascending';
 root.querySelectorAll('th[data-col]').forEach(function(x){x.removeAttribute('aria-sort');});
 th.setAttribute('aria-sort',dir);var m=dir==='ascending'?1:-1;
 var rows=Array.prototype.slice.call(tbody.querySelectorAll('tr'));
-rows.sort(function(a,b){var x=a.children[col].getAttribute('data-v'),y=b.children[col].getAttribute('data-v');
+rows.sort(function(a,b){
+var x=a.children[col].getAttribute('data-v'),y=b.children[col].getAttribute('data-v');
 if(type==='num'){x=parseFloat(x);y=parseFloat(y);if(isNaN(x))x=-Infinity;if(isNaN(y))y=-Infinity;
 return x===y?0:(x<y?-m:m);}return x.localeCompare(y)*m;});
 rows.forEach(function(r){tbody.appendChild(r);});});});
@@ -374,9 +377,13 @@ def generate_visualizer_html(
     )
     cards = "".join(
         [
-            _card("Max abs error", _fmt_sci(diff_obj.max_absolute_error, 3), status),
+            _card("Max Absolute Error", _fmt_sci(diff_obj.max_absolute_error, 3), status),
             _card("Max rel error", _fmt_sci(diff_obj.max_relative_error, 3), status),
-            _card("SNR", snr_str, _snr_status(diff_obj.snr_db, diff_obj.is_close)),
+            _card(
+                "Signal-to-Noise Ratio",
+                snr_str,
+                _snr_status(diff_obj.snr_db, diff_obj.is_close),
+            ),
             _card(
                 "Cosine similarity",
                 "NaN" if math.isnan(diff_obj.cosine_similarity)
@@ -407,7 +414,7 @@ def generate_visualizer_html(
         f'<div class="xla-k">Root-cause diagnosis</div><p>{_esc(diff_obj.diagnosis)}</p></section>'
         f'<section class="xla-grid" aria-label="Key metrics">{cards}</section>'
         f'<h2 class="xla-h">Absolute error percentiles</h2>{_percentile_svg(diff_obj)}'
-        f'<h2 class="xla-h">Standalone minimal reproduction script</h2>'
+        f'<h2 class="xla-h">Standalone Minimal Reproduction Script</h2>'
         f'<div class="xla-code"><button type="button" class="xla-btn" data-act="copy" '
         f'data-target="xla-repro" aria-label="Copy reproduction script to clipboard">Copy</button>'
         f'<pre><code id="xla-repro">{_esc(diff_obj.repro_snippet)}</code></pre></div>'
@@ -560,4 +567,6 @@ def generate_checkpoint_html(
         f"metrics; click a column header to sort.</caption><thead><tr>{head}</tr></thead>"
         f"<tbody data-rows>{rows_html}</tbody></table></div>"
     )
-    return _page(title, "Offline forensic checkpoint parity inspection", (status, status_text), body)
+    return _page(
+        title, "Offline forensic checkpoint parity inspection", (status, status_text), body
+    )

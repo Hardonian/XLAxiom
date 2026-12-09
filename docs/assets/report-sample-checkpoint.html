@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>XLAxiom Sample — Checkpoint Parity Dashboard (BF16 vs FP8)</title>
+<style>
+:root{color-scheme:light dark;
+--bg:#f5f7fa;--panel:#fff;--panel2:#f1f4f8;--fg:#0f172a;--muted:#536176;--border:#dbe2ea;
+--accent:#2563eb;--pass:#047857;--warn:#b45309;--fail:#b91c1c;--pass-bg:#d1fae5;
+--warn-bg:#fef3c7;--fail-bg:#fee2e2;--code-bg:#0f172a;--code-fg:#e2e8f0;--bar:#2563eb;
+--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+--mono:ui-monospace,SFMono-Regular,"Cascadia Mono",Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+--bg:#0b1020;--panel:#121a2b;--panel2:#18223a;--fg:#e5ecf5;--muted:#9aa8bd;--border:#2a3652;
+--accent:#60a5fa;--pass:#34d399;--warn:#fbbf24;--fail:#f87171;--pass-bg:#064e3b;
+--warn-bg:#78350f;--fail-bg:#7f1d1d;--code-bg:#060a14;--bar:#60a5fa}}
+:root[data-theme=dark]{
+--bg:#0b1020;--panel:#121a2b;--panel2:#18223a;--fg:#e5ecf5;--muted:#9aa8bd;--border:#2a3652;
+--accent:#60a5fa;--pass:#34d399;--warn:#fbbf24;--fail:#f87171;--pass-bg:#064e3b;
+--warn-bg:#78350f;--fail-bg:#7f1d1d;--code-bg:#060a14;--bar:#60a5fa}
+.xla-report{font-family:var(--font);background:var(--bg);color:var(--fg);margin:0;
+padding:24px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.xla-report *{box-sizing:border-box}
+.xla-wrap{max-width:1200px;margin:0 auto;background:var(--panel);border:1px solid var(--border);
+border-radius:14px;padding:28px}
+.xla-head{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start;
+border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:20px}
+.xla-head h1{margin:0;font-size:1.4rem;letter-spacing:-.01em}
+.xla-sub{color:var(--muted);font-size:.85rem;margin-top:4px}
+.xla-actions{display:flex;gap:8px;align-items:center}
+.xla-badge{display:inline-block;padding:5px 12px;border-radius:999px;font-weight:700;
+font-size:.78rem;letter-spacing:.03em}
+.s-pass{color:var(--pass)}.s-warn{color:var(--warn)}.s-fail{color:var(--fail)}
+.xla-badge.s-pass,.xla-tag.s-pass{background:var(--pass-bg)}
+.xla-badge.s-warn,.xla-tag.s-warn{background:var(--warn-bg)}
+.xla-badge.s-fail,.xla-tag.s-fail{background:var(--fail-bg)}
+.xla-btn{font:inherit;font-size:.8rem;font-weight:600;padding:6px 12px;border-radius:8px;
+border:1px solid var(--border);background:var(--panel2);color:var(--fg);cursor:pointer}
+.xla-btn:hover{border-color:var(--accent)}
+.xla-btn:focus-visible,.xla-input:focus-visible,th button:focus-visible{
+outline:2px solid var(--accent);outline-offset:2px}
+.xla-btn[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.xla-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;
+margin-bottom:24px}
+.xla-card{background:var(--panel2);border:1px solid var(--border);border-radius:10px;
+padding:12px 16px;border-left:4px solid var(--border)}
+.xla-card.s-pass{border-left-color:var(--pass)}.xla-card.s-warn{border-left-color:var(--warn)}
+.xla-card.s-fail{border-left-color:var(--fail)}
+.xla-k{font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;
+color:var(--muted)}
+.xla-v{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:1.25rem;
+font-weight:700;margin-top:4px;color:var(--fg)}
+.xla-diag{background:var(--panel2);border:1px solid var(--border);border-radius:10px;
+padding:12px 16px;margin-bottom:20px}
+.xla-diag p{margin:4px 0 0;font-weight:600}
+h2.xla-h{font-size:1rem;margin:28px 0 10px}
+.xla-chart{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:12px}
+.xla-chart svg{width:100%;height:auto;display:block;max-width:720px}
+.xla-chart text{fill:var(--muted);font-family:var(--mono);font-size:11px}
+.xla-chart .lbl{fill:var(--fg);font-weight:600}
+.xla-chart .grid{stroke:var(--border)}.xla-chart .axis{stroke:var(--muted)}
+.xla-chart .bar{fill:var(--bar)}
+.xla-code{position:relative}
+.xla-code pre{background:var(--code-bg);color:var(--code-fg);padding:16px;border-radius:10px;
+overflow-x:auto;font-family:var(--mono);font-size:.82rem;line-height:1.45;margin:0}
+.xla-code .xla-btn{position:absolute;top:8px;right:8px}
+.xla-heat{display:flex;height:28px;border-radius:6px;overflow:hidden;border:1px solid var(--border)}
+.xla-heat a{flex:1 1 0;min-width:2px;display:block}
+.xla-heat a:hover,.xla-heat a:focus{outline:2px solid var(--fg);outline-offset:-2px}
+.xla-legend{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);
+font-family:var(--mono);margin-top:4px}
+.xla-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.xla-input{flex:1;min-width:220px;font:inherit;font-size:.88rem;padding:8px 12px;border-radius:8px;
+border:1px solid var(--border);background:var(--panel);color:var(--fg)}
+.xla-table-wrap{overflow:auto;max-height:640px;border:1px solid var(--border);border-radius:10px}
+table.xla-t{width:100%;border-collapse:collapse;font-size:.82rem}
+.xla-t th{position:sticky;top:0;background:var(--panel2);text-align:left;
+border-bottom:1px solid var(--border);padding:0;white-space:nowrap;z-index:1}
+.xla-t th button{all:unset;cursor:pointer;display:block;padding:9px 10px;font-weight:600;
+color:var(--muted);width:100%;box-sizing:border-box}
+.xla-t th[aria-sort=ascending] button::after{content:" ▲"}
+.xla-t th[aria-sort=descending] button::after{content:" ▼"}
+.xla-t td{padding:7px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+.xla-t td.num{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;
+white-space:nowrap}
+.xla-t td.name{font-family:var(--mono);font-weight:600;word-break:break-all}
+.xla-t td.diag{color:var(--muted);min-width:220px}
+.xla-t tr:hover td,.xla-t tr:target td{background:var(--panel2)}
+.xla-tag{display:inline-block;padding:1px 7px;border-radius:5px;font-size:.7rem;font-weight:700}
+.xla-list{font-family:var(--mono);font-size:.8rem;margin:6px 0 0 18px;padding:0}
+.xla-empty{padding:16px;color:var(--muted);text-align:center}
+.xla-foot{margin-top:24px;color:var(--muted);font-size:.75rem}
+@media (max-width:640px){.xla-report{padding:8px}.xla-wrap{padding:16px}}
+@media print{.xla-report{background:#fff;color:#000;padding:0}
+.xla-wrap{border:none;padding:0;max-width:none}
+.xla-actions,.xla-controls,.xla-code .xla-btn{display:none}
+.xla-table-wrap{max-height:none;overflow:visible}.xla-t th{position:static}
+.xla-card,.xla-chart,.xla-diag{break-inside:avoid}
+.xla-code pre{background:#f4f4f4;color:#000;white-space:pre-wrap}}
+</style>
+</head>
+<body class="xla-report" style="margin:0">
+<main class="xla-wrap">
+<header class="xla-head">
+<div>
+<h1>XLAxiom Sample — Checkpoint Parity Dashboard (BF16 vs FP8)</h1>
+<div class="xla-sub">Offline forensic checkpoint parity inspection</div>
+</div>
+<div class="xla-actions"><span class="xla-badge s-fail" role="status">WEIGHT DIVERGENCE DETECTED</span><button type="button" class="xla-btn" data-act="theme" aria-pressed="false" aria-label="Toggle light/dark theme">◐ Theme</button></div>
+</header>
+<section class="xla-grid" aria-label="Key metrics"><div class="xla-card"><div class="xla-k">Total weights</div><div class="xla-v">12</div></div><div class="xla-card s-fail"><div class="xla-k">Parity rate</div><div class="xla-v s-fail">66.7%</div></div><div class="xla-card s-fail"><div class="xla-k">Regressed</div><div class="xla-v s-fail">4</div></div><div class="xla-card s-fail"><div class="xla-k">Minimum SNR</div><div class="xla-v s-fail">28.9 dB</div></div><div class="xla-card s-warn"><div class="xla-k">Worst cosine</div><div class="xla-v s-warn">0.999362</div></div><div class="xla-card s-pass"><div class="xla-k">Missing / extra keys</div><div class="xla-v">0 / 0</div></div></section><h2 class="xla-h">Per-layer drift (SNR dB, checkpoint order)</h2><nav class="xla-heat" aria-label="Per-layer drift heatmap; select a cell to jump to its row"><a href="#w0" style="background:hsl(140 70% 45%)" title="model.embed_tokens.weight · SNR ∞ · cos 1.000000" aria-label="model.embed_tokens.weight: SNR ∞, cosine 1.000000"></a><a href="#w1" style="background:hsl(140 70% 45%)" title="model.layers.0.self_attn.q_proj.weight · SNR 119.6 dB · cos 1.000000" aria-label="model.layers.0.self_attn.q_proj.weight: SNR 119.6 dB, cosine 1.000000"></a><a href="#w2" style="background:hsl(140 70% 45%)" title="model.layers.0.self_attn.k_proj.weight · SNR 120.1 dB · cos 1.000000" aria-label="model.layers.0.self_attn.k_proj.weight: SNR 120.1 dB, cosine 1.000000"></a><a href="#w3" style="background:hsl(140 70% 45%)" title="model.layers.0.self_attn.v_proj.weight · SNR 113.8 dB · cos 1.000000" aria-label="model.layers.0.self_attn.v_proj.weight: SNR 113.8 dB, cosine 1.000000"></a><a href="#w4" style="background:hsl(140 70% 45%)" title="model.layers.0.self_attn.o_proj.weight · SNR 90.5 dB · cos 1.000000" aria-label="model.layers.0.self_attn.o_proj.weight: SNR 90.5 dB, cosine 1.000000"></a><a href="#w5" style="background:hsl(140 70% 45%)" title="model.layers.0.mlp.gate_proj.weight · SNR 86.1 dB · cos 1.000000" aria-label="model.layers.0.mlp.gate_proj.weight: SNR 86.1 dB, cosine 1.000000"></a><a href="#w6" style="background:hsl(140 70% 45%)" title="model.layers.0.mlp.up_proj.weight · SNR 87.8 dB · cos 1.000000" aria-label="model.layers.0.mlp.up_proj.weight: SNR 87.8 dB, cosine 1.000000"></a><a href="#w7" style="background:hsl(51 70% 45%)" title="model.layers.0.mlp.down_proj.weight · SNR 28.9 dB · cos 0.999362" aria-label="model.layers.0.mlp.down_proj.weight: SNR 28.9 dB, cosine 0.999362"></a><a href="#w8" style="background:hsl(140 70% 45%)" title="model.layers.1.self_attn.q_proj.weight · SNR 113.9 dB · cos 1.000000" aria-label="model.layers.1.self_attn.q_proj.weight: SNR 113.9 dB, cosine 1.000000"></a><a href="#w9" style="background:hsl(73 70% 45%)" title="model.layers.1.mlp.down_proj.weight · SNR 41.9 dB · cos 0.999968" aria-label="model.layers.1.mlp.down_proj.weight: SNR 41.9 dB, cosine 0.999968"></a><a href="#w10" style="background:hsl(140 70% 45%)" title="model.norm.weight · SNR 139.5 dB · cos 1.000000" aria-label="model.norm.weight: SNR 139.5 dB, cosine 1.000000"></a><a href="#w11" style="background:hsl(61 70% 45%)" title="lm_head.weight · SNR 34.9 dB · cos 0.999838" aria-label="lm_head.weight: SNR 34.9 dB, cosine 0.999838"></a></nav><div class="xla-legend" aria-hidden="true"><span>≤0 dB / cos&lt;0.99</span><span>40 dB</span><span>≥80 dB / exact</span></div><h2 class="xla-h">Layers</h2><div class="xla-controls" role="search"><input type="search" class="xla-input" data-act="search" placeholder="Filter layers by name (e.g. attn, mlp, down_proj)…" aria-label="Filter layers by name"><button type="button" class="xla-btn" data-filter="all" aria-pressed="true">All (12)</button><button type="button" class="xla-btn" data-filter="diverged" aria-pressed="false">Diverged (4)</button><button type="button" class="xla-btn" data-filter="matched" aria-pressed="false">Matched (8)</button><span class="xla-sub" data-count aria-live="polite"></span></div><div class="xla-table-wrap"><table class="xla-t"><caption class="xla-sub" style="text-align:left;padding:6px 10px">Per-weight parity metrics; click a column header to sort.</caption><thead><tr><th scope="col" data-col="0" data-type="str"><button type="button" aria-label="Sort by Layer">Layer</button></th><th scope="col" data-col="1" data-type="str"><button type="button" aria-label="Sort by Status">Status</button></th><th scope="col" data-col="2" data-type="num"><button type="button" aria-label="Sort by Shape">Shape</button></th><th scope="col" data-col="3" data-type="str"><button type="button" aria-label="Sort by Dtype">Dtype</button></th><th scope="col" data-col="4" data-type="num"><button type="button" aria-label="Sort by Max abs">Max abs</button></th><th scope="col" data-col="5" data-type="num"><button type="button" aria-label="Sort by Max rel">Max rel</button></th><th scope="col" data-col="6" data-type="num"><button type="button" aria-label="Sort by SNR">SNR</button></th><th scope="col" data-col="7" data-type="num"><button type="button" aria-label="Sort by Cosine">Cosine</button></th><th scope="col" data-col="8" data-type="str"><button type="button" aria-label="Sort by Diagnosis">Diagnosis</button></th></tr></thead><tbody data-rows><tr id="w0" data-status="matched" data-name="model.embed_tokens.weight"><td class="name" data-v="model.embed_tokens.weight">model.embed_tokens.weight</td><td data-v="matched"><span class="xla-tag s-pass">MATCHED</span></td><td class="num" data-v="20480">(320, 64)</td><td data-v="float32">float32</td><td class="num" data-v="0.0">0</td><td class="num" data-v="0.0">0</td><td class="num s-pass" data-v="1e308">∞</td><td class="num" data-v="1.0">1.000000</td><td class="diag" data-v="Exact match (SNR: inf dB, Cosine Sim: 1.000000)">Exact match (SNR: inf dB, Cosine Sim: 1.000000)</td></tr><tr id="w1" data-status="matched" data-name="model.layers.0.self_attn.q_proj.weight"><td class="name" data-v="model.layers.0.self_attn.q_proj.weight">model.layers.0.self_attn.q_proj.weight</td><td data-v="matched"><span class="xla-tag s-pass">MATCHED</span></td><td class="num" data-v="4096">(64, 64)</td><td data-v="float32">float32</td><td class="num" data-v="3.6954879760742188e-06">3.70e-06</td><td class="num" data-v="0.31440856737011125">3.14e-01</td><td class="num s-pass" data-v="119.60878715131659">119.6 dB</td><td class="num" data-v="0.9999999999994531">1.000000</td><td class="diag" data-v="Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=119.6 dB)">Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=119.6 dB)</td></tr><tr id="w2" data-status="matched" data-name="model.layers.0.self_attn.k_proj.weight"><td class="name" data-v="model.layers.0.self_attn.k_proj.weight">model.layers.0.self_attn.k_proj.weight</td><td data-v="matched"><span class="xla-tag s-pass">MATCHED</span></td><td class="num" data-v="4096">(64, 64)</td><td data-v="float32">float32</td><td class="num" data-v="4.291534423828125e-06">4.29e-06</td><td class="num" data-v="0.02065397881659454">2.07e-02</td><td class="num s-pass" data-v="120.08081333007752">120.1 dB</td><td class="num" data-v="0.9999999999995098">1.000000</td><td class="diag" data-v="Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=120.1 dB)">Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=120.1 dB)</td></tr><tr id="w3" data-status="matched" data-name="model.layers.0.self_attn.v_proj.weight"><td class="name" data-v="model.layers.0.self_attn.v_proj.weight">model.layers.0.self_attn.v_proj.weight</td><td data-v="matched"><span class="xla-tag s-pass">MATCHED</span></td><td class="num" data-v="4096">(64, 64)</td><td data-v="float32">float32</td><td class="num" data-v="8.64267349243164e-06">8.64e-06</td><td class="num" data-v="0.00627302350053563">6.27e-03</td><td class="num s-pass" data-v="113.84103130450814">113.8 dB</td><td class="num" data-v="0.9999999999979355">1.000000</td><td class="diag" data-v="Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=113.8 dB)">Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=113.8 dB)</td></tr><tr id="w4" data-status="matched" data-name="model.layers.0.self_attn.o_proj.weight"><td class="name" data-v="model.layers.0.self_attn.o_proj.weight">model.layers.0.self_attn.o_proj.weight</td><td data-v="matched"><span class="xla-tag s-pass">MATCHED</span></td><td class="num" data-v="4096">(64, 64)</td><td data-v="float32">float32</td><td class="num" data-v="0.00012254714965820312">1.23e-04</td><td class="num" data-v="0.032958534178567596">3.30e-02</td><td class="num s-pass" data-v="90.49621883661466">90.5 dB</td><td class="num" data-v="0.9999999995540333">1.000000</td><td class="diag" data-v="Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=90.5 dB)">Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=90.5 dB)</td></tr><tr id="w5" data-status="diverged" data-name="model.layers.0.mlp.gate_proj.weight"><td class="name" data-v="model.layers.0.mlp.gate_proj.weight">model.layers.0.mlp.gate_proj.weight</td><td data-v="diverged"><span class="xla-tag s-warn">DIVERGED</span></td><td class="num" data-v="8192">(128, 64)</td><td data-v="float32">float32</td><td class="num" data-v="0.00020927190780639648">2.09e-04</td><td class="num" data-v="0.3733990477293374">3.73e-01</td><td class="num s-warn" data-v="86.09136887985001">86.1 dB</td><td class="num" data-v="0.9999999987703007">1.000000</td><td class="diag" data-v="Catastrophic cancellation: 1 elements experienced precision loss (max rel diff: 3.73e-01)">Catastrophic cancellation: 1 elements experienced precision loss (max rel diff: 3.73e-01)</td></tr><tr id="w6" data-status="matched" data-name="model.layers.0.mlp.up_proj.weight"><td class="name" data-v="model.layers.0.mlp.up_proj.weight">model.layers.0.mlp.up_proj.weight</td><td data-v="matched"><span class="xla-tag s-pass">MATCHED</span></td><td class="num" data-v="8192">(128, 64)</td><td data-v="float32">float32</td><td class="num" data-v="0.00016111135482788086">1.61e-04</td><td class="num" data-v="0.4506997874210573">4.51e-01</td><td class="num s-pass" data-v="87.79594512517731">87.8 dB</td><td class="num" data-v="0.999999999169455">1.000000</td><td class="diag" data-v="Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=87.8 dB)">Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=87.8 dB)</td></tr><tr id="w7" data-status="diverged" data-name="model.layers.0.mlp.down_proj.weight"><td class="name" data-v="model.layers.0.mlp.down_proj.weight">model.layers.0.mlp.down_proj.weight</td><td data-v="diverged"><span class="xla-tag s-fail">DIVERGED</span></td><td class="num" data-v="8192">(64, 128)</td><td data-v="float32">float32</td><td class="num" data-v="0.13608498126268387">1.36e-01</td><td class="num" data-v="90.78117835024912">9.08e+01</td><td class="num s-fail" data-v="28.940409529192735">28.9 dB</td><td class="num" data-v="0.9993622172403323">0.999362</td><td class="diag" data-v="Catastrophic cancellation: 1744 elements experienced precision loss (max rel diff: 9.08e+01)">Catastrophic cancellation: 1744 elements experienced precision loss (max rel diff: 9.08e+01)</td></tr><tr id="w8" data-status="matched" data-name="model.layers.1.self_attn.q_proj.weight"><td class="name" data-v="model.layers.1.self_attn.q_proj.weight">model.layers.1.self_attn.q_proj.weight</td><td data-v="matched"><span class="xla-tag s-pass">MATCHED</span></td><td class="num" data-v="4096">(64, 64)</td><td data-v="float32">float32</td><td class="num" data-v="7.361173629760742e-06">7.36e-06</td><td class="num" data-v="0.011406526649256319">1.14e-02</td><td class="num s-pass" data-v="113.9441983849489">113.9 dB</td><td class="num" data-v="0.9999999999979842">1.000000</td><td class="diag" data-v="Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=113.9 dB)">Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=113.9 dB)</td></tr><tr id="w9" data-status="diverged" data-name="model.layers.1.mlp.down_proj.weight"><td class="name" data-v="model.layers.1.mlp.down_proj.weight">model.layers.1.mlp.down_proj.weight</td><td data-v="diverged"><span class="xla-tag s-warn">DIVERGED</span></td><td class="num" data-v="8192">(64, 128)</td><td data-v="float32">float32</td><td class="num" data-v="0.03059154748916626">3.06e-02</td><td class="num" data-v="67.11420391443764">6.71e+01</td><td class="num s-warn" data-v="41.9108132649244">41.9 dB</td><td class="num" data-v="0.9999678063293618">0.999968</td><td class="diag" data-v="Catastrophic cancellation: 432 elements experienced precision loss (max rel diff: 6.71e+01)">Catastrophic cancellation: 432 elements experienced precision loss (max rel diff: 6.71e+01)</td></tr><tr id="w10" data-status="matched" data-name="model.norm.weight"><td class="name" data-v="model.norm.weight">model.norm.weight</td><td data-v="matched"><span class="xla-tag s-pass">MATCHED</span></td><td class="num" data-v="64">(64,)</td><td data-v="float32">float32</td><td class="num" data-v="2.384185791015625e-07">2.38e-07</td><td class="num" data-v="9.642284735511165e-06">9.64e-06</td><td class="num s-pass" data-v="139.479467511492">139.5 dB</td><td class="num" data-v="0.9999999999999946">1.000000</td><td class="diag" data-v="Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=139.5 dB)">Numerically close within tolerances (rtol=0.001, atol=0.0001, SNR=139.5 dB)</td></tr><tr id="w11" data-status="diverged" data-name="lm_head.weight"><td class="name" data-v="lm_head.weight">lm_head.weight</td><td data-v="diverged"><span class="xla-tag s-warn">DIVERGED</span></td><td class="num" data-v="20480">(320, 64)</td><td data-v="float32">float32</td><td class="num" data-v="0.07007557153701782">7.01e-02</td><td class="num" data-v="665.7251677548976">6.66e+02</td><td class="num s-warn" data-v="34.88550632400554">34.9 dB</td><td class="num" data-v="0.9998377433678765">0.999838</td><td class="diag" data-v="Catastrophic cancellation: 2334 elements experienced precision loss (max rel diff: 6.66e+02)">Catastrophic cancellation: 2334 elements experienced precision loss (max rel diff: 6.66e+02)</td></tr></tbody></table></div>
+<footer class="xla-foot">Generated by XLAxiom · self-contained offline report</footer>
+</main>
+<script>
+(function(){
+var root=document.currentScript&&document.currentScript.closest('.xla-report');
+if(!root)return;
+var tb=root.querySelector('[data-act=theme]');
+if(tb){tb.addEventListener('click',function(){
+var d=document.documentElement,cur=d.getAttribute('data-theme');
+var dark=cur?cur==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;
+d.setAttribute('data-theme',dark?'light':'dark');tb.setAttribute('aria-pressed',String(!dark));});}
+root.querySelectorAll('[data-act=copy]').forEach(function(b){b.addEventListener('click',function(){
+var t=root.querySelector('#'+b.getAttribute('data-target')).textContent;
+var done=function(){b.textContent='Copied ✓';setTimeout(function(){b.textContent='Copy';},1500);};
+if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(done);}
+else{var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();
+try{document.execCommand('copy');done();}catch(e){}document.body.removeChild(a);}});});
+var tbody=root.querySelector('tbody[data-rows]');if(!tbody)return;
+var q=root.querySelector('[data-act=search]'),filt='all',count=root.querySelector('[data-count]');
+function apply(){var s=(q&&q.value||'').toLowerCase(),n=0;
+tbody.querySelectorAll('tr').forEach(function(r){
+var ok=r.getAttribute('data-name').indexOf(s)>=0&&
+(filt==='all'||r.getAttribute('data-status')===filt);
+r.hidden=!ok;if(ok)n++;});if(count)count.textContent=n+' shown';}
+if(q)q.addEventListener('input',apply);
+root.querySelectorAll('[data-filter]').forEach(function(b){b.addEventListener('click',function(){
+filt=b.getAttribute('data-filter');
+root.querySelectorAll('[data-filter]').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});
+apply();});});
+root.querySelectorAll('th[data-col]').forEach(function(th){th.querySelector('button').addEventListener('click',function(){
+var col=+th.getAttribute('data-col'),type=th.getAttribute('data-type');
+var dir=th.getAttribute('aria-sort')==='ascending'?'descending':'ascending';
+root.querySelectorAll('th[data-col]').forEach(function(x){x.removeAttribute('aria-sort');});
+th.setAttribute('aria-sort',dir);var m=dir==='ascending'?1:-1;
+var rows=Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+rows.sort(function(a,b){
+var x=a.children[col].getAttribute('data-v'),y=b.children[col].getAttribute('data-v');
+if(type==='num'){x=parseFloat(x);y=parseFloat(y);if(isNaN(x))x=-Infinity;if(isNaN(y))y=-Infinity;
+return x===y?0:(x<y?-m:m);}return x.localeCompare(y)*m;});
+rows.forEach(function(r){tbody.appendChild(r);});});});
+apply();})();
+</script>
+</body>
+</html>
