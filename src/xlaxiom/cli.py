@@ -1085,7 +1085,7 @@ def command_gpu_validate(args: argparse.Namespace) -> int:
 
 def command_gpu_epyc(args: argparse.Namespace) -> int:
     """Show the EPYC routing decision for a task/model and print the env to apply."""
-    if select_device_for_task is None:
+    if select_device_for_task is None or env_for_route is None:
         raise SystemExit(
             "xlaxiom_adapter is not installed; install the EPYC adapter to use this command"
         )
@@ -1116,7 +1116,7 @@ def _epyc_preferred_ordinal() -> int | None:
 
     Returns ``None`` when the adapter is unavailable or no routing env vars are set.
     """
-    if select_device_for_task is None:
+    if select_device_for_task is None or env_for_route is None:
         return None
     task = os.environ.get("XLAXIOM_EPYC_TASK", "")
     model = os.environ.get("XLAXIOM_EPYC_MODEL", "")
@@ -1796,7 +1796,10 @@ def _tiered_epilog(
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(
         prog="xlaxiom",
-        description="Evidence-first numerical differential testing for JAX/OpenXLA.",
+        description=(
+            "Universal numerical verification, model diffing, and differential testing "
+            "for AI systems."
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     root.add_argument("--version", action="version", version=f"%(prog)s {__version__}")

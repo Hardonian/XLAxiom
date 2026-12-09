@@ -3,6 +3,7 @@
 ## Start with the job you need done
 
 - [First five minutes](quickstart.md) — prove the local pipeline, run a bounded check, or compare two actual evidence artifacts.
+- [CLI command reference](cli.md) — Core, Advanced, and Cloud & Hardware command tiers.
 - [Installation](installation.md) — source, verified-wheel, and capability-gated accelerator setup.
 - [Artifacts and handoff](artifacts.md) — turn a real observation into a safe, reviewable package.
 - [Curated corpus](corpus.md) — run and compare the reviewed metamorphic relations.
