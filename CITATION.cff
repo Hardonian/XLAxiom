@@ -6,7 +6,7 @@ type: software
 license: Apache-2.0
 repository-code: "https://github.com/Hardonian/XLAxiom"
 url: "https://github.com/Hardonian/XLAxiom"
-version: 2.1.0
-date-released: "2026-10-19"
+version: 3.3.0
+date-released: "2026-12-08"
 authors:
   - name: "XLAxiom contributors"

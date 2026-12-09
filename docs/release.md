@@ -71,3 +71,12 @@ Readers reject unknown versions instead of treating a changed artifact as an old
 Compatible additions retain the current version; incompatible changes introduce a new
 schema and a tested one-way migration command before the writer default changes. The
 v1 JSON-schema documents are in [`schemas/`](schemas/).
+
+
+## Hybrid Rust/Python Release Gates (v3.3.0+)
+
+Before tagging a release:
+1. Run `./scripts/verify_falsifiers.sh` (all 8 gates green, zero warnings, Miri clean, zero secrets).
+2. Run `cargo test --doc --workspace --all-features --locked`.
+3. Ensure `Cargo.toml` (`[workspace.package]`), `Cargo.lock`, `src/xlaxiom/_version.py`, `uv.lock`, `CITATION.cff`, and `CHANGELOG.md` agree on the release version.
+4. Build and validate with `uv build --out-dir .release-dist`, `uv run twine check .release-dist/*`, and `uv run python scripts/verify_distribution.py --dist-dir .release-dist --tag v<version>`.

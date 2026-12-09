@@ -62,3 +62,23 @@ To remove the isolated Phase 1 worktree and branch from the main repository:
 git worktree remove ../XLAxiom-worktrees/chore-antigravity-orchestrator-gates
 git branch -D chore/antigravity-orchestrator-gates
 ```
+
+---
+
+## Phases 3–6 Orchestrator Ledger (`v3.3.0`)
+
+| Phase | Branch | Tip SHA | Scope & Invariants Proven | Key Verification Metrics | Rollback Command |
+|---|---|---|---|---|---|
+| Phase 1 | `chore/antigravity-orchestrator-gates` | `b63b07e` | Orchestrator governance specs, `xlaxiom-core` (`#![no_std]`, `#![forbid(unsafe_code)]`), initial `verify_falsifiers.sh` | 19 core tests, `wasm32` `no_std` check, `553 passed / 5 skipped` pytest | `git revert -m 1 <merge_sha>` / `git reset --hard 2298fed` |
+| Phase 3 | `feat/phase3-adversarial-fuzzing` | `45579c7` | `/swarm` (`@ir-fuzzer`, `@receipt-prover`, `@verifier`, `@monitor`): `xlaxiom-ir`, `xlaxiom-receipt`, `xlaxiom.receipts`, `stablehlo.py` ops | `12,000` differential fuzz iterations (`24,000` MLIR roundtrips, `12,000` SPMD), 3x replay digest `af543b0c...2676`, `10/10` tamper vectors rejected | `git branch -D feat/phase3-adversarial-fuzzing` |
+| Phase 4 | `feat/phase4-abi-edge-benchmarks` | `86064c2` | `/teamwork` Critic/Challenger/Auditor: `#![no_std]` `xlaxiom-pjrt-abi`, `SramArena`, `ffi_firewall`, `xlaxiom-bench`, `benchmarks/baseline.json` | Miri `16/16` std + `13/13` `no_std`; `peak_sram_bytes=736/32768`, `heap_allocations_in_sram_path=0` across 4 benchmark workloads; `66/66` Rust tests | `git branch -D feat/phase4-abi-edge-benchmarks` |
+| Phase 5 | `chore/phase5-ci-release-hardening` | `0a274f4` | `xlaxiom-ir::cost`, `xlaxiom-compile`, `xlaxiom.interop` (`IncrementalReceiptCache`), CLI `compile`/`receipt verify`, 8-gate CI + `pre_push_secret_scan.py`, `Dockerfile` | All 8 gates green (`76/76` Rust tests, Miri `19/19` + `13/13`, `567 passed / 5 skipped` pytest with `0` warnings, `403` tracked files scanned = `0` findings) | `git branch -D chore/phase5-ci-release-hardening` |
+| Phase 6 | `release/xlaxiom-orchestrator-next` | Convergence commit on top of `261dc0e` | Upstream `#54`/`#55` merge, crate doc-tests, `3.3.0` version/lockfile sync, `CHANGELOG.md`/`roadmap.md`/`.antigravity/ROADMAP_NEXT.md` | Full 8-gate exit gate + `cargo test --doc --workspace --all-features --locked` + `uv build` / `twine check` / `verify_distribution.py --tag v3.3.0` | `git revert -m 1 <merge_sha>` |
+
+### Benchmark Baseline (`benchmarks/baseline.json`)
+
+- `core.sha256_ulp_64k`: `54.1253 ms` median (`p95 = 61.6126 ms`, `3695.13 ops/s`)
+- `ir.stablehlo_shardy_4pass_compile`: `7.0996 ms` median (`p95 = 8.5945 ms`, `8451.18 ops/s`)
+- `receipt.merkle_prove_verify`: `39.8342 ms` median (`p95 = 40.7103 ms`, `1255.20 ops/s`)
+- `pjrt_abi.sram_compile_execute`: `23.0308 ms` median (`p95 = 24.2130 ms`, `3473.61 ops/s`, `peak_sram_bytes = 736 / 32768`, `heap_allocations_in_sram_path = 0`)
+

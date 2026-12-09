@@ -160,6 +160,8 @@ CURRENT_GATE="Gate 6: Python verification gates"
 uv lock --check
 if [[ ! -x ".venv/bin/ruff" && ! -x ".venv/Scripts/ruff.exe" ]]; then
   uv sync --extra dev --frozen
+elif ! uv run --no-sync python -c "import importlib.metadata, xlaxiom; assert importlib.metadata.version('xlaxiom') == xlaxiom.__version__" >/dev/null 2>&1; then
+  uv sync --extra dev --frozen --reinstall-package xlaxiom
 fi
 uv run ruff check .
 uv run ruff format --check .

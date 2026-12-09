@@ -2,6 +2,27 @@
 
 //! Typed StableHLO + OpenXLA Shardy IR, IEEE-754 safe compiler passes, SPMD interpreter,
 //! and differential fuzzer for XLAxiom.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use xlaxiom_core::{DType, Shape};
+//! use xlaxiom_ir::{
+//!     emit_mlir, estimate_module_cost, parse_mlir, ModuleBuilder, OpKind, TensorType,
+//! };
+//!
+//! let mut b = ModuleBuilder::new("doc_example");
+//! let ty = TensorType::new(Shape::new(vec![4]).expect("non-zero dim"), DType::F32);
+//! let x = b.add_input(ty.clone(), None);
+//! let sq = b.add_op(OpKind::Multiply { lhs: x, rhs: x }, ty, None);
+//! let module = b.finish(vec![sq]);
+//!
+//! let mlir = emit_mlir(&module);
+//! let roundtrip = parse_mlir(&mlir).expect("valid MLIR");
+//! assert_eq!(emit_mlir(&roundtrip), mlir);
+//! let cost = estimate_module_cost(&roundtrip).expect("cost report");
+//! assert_eq!(cost.op_count, 1);
+//! ```
 
 #![forbid(unsafe_code)]
 

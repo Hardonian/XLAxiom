@@ -20,3 +20,13 @@ from xlaxiom import execute_array_api
 
 result = execute_array_api(workload, compatible_namespace, backend="my-array-backend")
 ```
+
+
+## Hybrid Rust Compiler & Verification Architecture (v3.3.0+)
+
+- **`crates/xlaxiom-core`**: Zero-dependency `#![no_std]`, `#![forbid(unsafe_code)]` SHA-256, ULP distance, `DType`, and checked `Shape`.
+- **`crates/xlaxiom-ir`**: Typed StableHLO + OpenXLA Shardy IR parser/emitter, IEEE-754 safe simplification, SPMD collective propagation, static FLOP/memory/ICI cost estimation, and `xlaxiom-diff-fuzz`.
+- **`crates/xlaxiom-receipt`**: Canonical `xlaxiom.receipt.v1` proof-carrying receipts, RFC 6962 Merkle proofs, and tamper verification (`xlaxiom-receipt-verify`).
+- **`crates/xlaxiom-pjrt-abi`**: Fail-closed `#![no_std]` PJRT C-ABI plugin, zero-heap `SramArena`, and `xlaxiom-compile`.
+- **`crates/xlaxiom-bench`**: Deterministic latency and SRAM high-water-mark benchmark regression suite (`benchmarks/baseline.json`).
+- **`xlaxiom.interop` & `xlaxiom.receipts`**: Python bridges (`xlaxiom compile`, `xlaxiom receipt verify`, `IncrementalReceiptCache`).

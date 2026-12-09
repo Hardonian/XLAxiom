@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Deterministic proof-carrying compilation receipts and RFC 6962 Merkle proofs for XLAxiom.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use xlaxiom_receipt::deterministic_sample_receipt;
+//!
+//! let receipt = deterministic_sample_receipt(42, 3, None);
+//! assert_eq!(receipt.verify(), Ok(()));
+//! let json = receipt.to_canonical_json();
+//! assert!(json.contains("xlaxiom.receipt.v1"));
+//! ```
 
 #![forbid(unsafe_code)]
 

@@ -238,6 +238,7 @@ See the [support and verification matrix](docs/support.md) for what is supported
 | Developer surfaces & Colab | `colab`, `xla pass-isolate` |
 | Enterprise Governance & Telemetry | `bigquery schema`, `bigquery export`, `kms sign`, `kms verify` |
 | Universal Parity & Quantization | `diff`, `quant-audit` |
+| Hybrid Compiler & Proof Receipts | `compile`, `receipt` |
 
 Run `xlaxiom <command> --help` for the complete interface. The [documentation index](docs/index.md) routes each workflow to the right level of detail.
 
@@ -255,9 +256,12 @@ uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy src
+cargo test --workspace --all-features --locked
+cargo test --doc --workspace --all-features --locked
+./scripts/verify_falsifiers.sh
 uv build --out-dir .release-dist
 uv run twine check .release-dist/*
-uv run python scripts/verify_distribution.py --dist-dir .release-dist
+uv run python scripts/verify_distribution.py --dist-dir .release-dist --tag v3.3.0
 ```
 
 The [release policy](docs/release.md) defines the required quality gates, reproducible-build expectations, and Trusted Publishing boundary. The [roadmap](docs/roadmap.md) distinguishes implemented capability from physical-hardware evidence that cannot be manufactured locally.

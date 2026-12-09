@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Safe PJRT-compatible C ABI plugin and zero-heap SRAM arena for XLAxiom.
+//!
+//! # Examples
+//!
+//! ```rust
+//! use xlaxiom_pjrt_abi::SramArena;
+//!
+//! let mut backing = [0u8; 256];
+//! let mut arena = SramArena::new(&mut backing);
+//! let buf = arena.alloc_slice_zeroed::<f32>(8).expect("fits in SRAM");
+//! assert_eq!(buf.len(), 8);
+//! assert!(arena.peak_bytes() >= 32);
+//! ```
 
 #![cfg_attr(not(feature = "std"), no_std)]
 #![deny(unsafe_op_in_unsafe_fn)]
