@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XLAxiom — evidence-first numerical verification</title>
+<meta name="description" content="Rich numerical assertion diagnostics for pytest with zero code changes, checkpoint diffs, and lint/quantization audits.">
+<style>
+:root{--bg:#0b0d12;--fg:#e7e9ee;--mut:#9aa3b2;--card:#141821;--line:#262c38;--acc:#7c9cff;--acc2:#38d39f;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#fafbfc;--fg:#141821;--mut:#5a6372;--card:#fff;--line:#e3e6ec;--acc:#3d5bd9;--acc2:#0f9d6b}}
+:root[data-theme=dark]{--bg:#0b0d12;--fg:#e7e9ee;--mut:#9aa3b2;--card:#141821;--line:#262c38;--acc:#7c9cff;--acc2:#38d39f}
+:root[data-theme=light]{--bg:#fafbfc;--fg:#141821;--mut:#5a6372;--card:#fff;--line:#e3e6ec;--acc:#3d5bd9;--acc2:#0f9d6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--acc)}code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+nav{display:flex;justify-content:space-between;align-items:center;padding:18px 0}nav a{margin-left:18px;text-decoration:none;color:var(--mut)}nav a:hover{color:var(--fg)}
+.logo{font-weight:800;letter-spacing:-.02em;color:var(--fg)!important;margin:0!important}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:6px 12px}
+.hero{padding:72px 0 48px;text-align:center}
+.hero h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.1;letter-spacing:-.03em;margin:0 0 16px}
+.grad{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--mut);max-width:680px;margin:0 auto 28px;font-size:1.1rem}
+.install{display:inline-flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px 10px 18px}
+.install code{font-size:1.05rem}
+pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;overflow:auto;text-align:left;font-size:.9rem}
+.badge{display:inline-block;font-size:.8rem;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:2px 10px;margin-bottom:18px}
+section{padding:48px 0}h2{font-size:1.9rem;letter-spacing:-.02em;margin:0 0 8px}.lead{color:var(--mut);margin:0 0 28px}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.job,.ev{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.job h3,.ev h3{margin:0 0 6px}.job p{color:var(--mut);margin:0 0 12px}.job pre{margin:0;padding:12px;font-size:.82rem}
+.ev .stat{font-size:1.6rem;font-weight:800;color:var(--acc2);margin:0 0 10px}
+.evgrid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(460px,1fr))}
+@media (max-width:540px){.evgrid{grid-template-columns:1fr}}
+.chart{width:100%;height:auto;margin:6px 0}.chart .lbl{fill:var(--mut);font-size:12px}.chart .val{fill:var(--fg);font-size:11px}
+.chart .ba{fill:var(--acc)}.chart .bb{fill:var(--acc2)}.chart .ok{fill:var(--acc2)}.chart .bad{fill:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:600}
+.note{color:var(--mut);font-size:.85rem}.src{font-size:.78rem;color:var(--mut);margin:8px 0 0}
+.links a{display:inline-block;margin:6px 10px 6px 0;padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-decoration:none}
+footer{border-top:1px solid var(--line);padding:28px 0 48px;color:var(--mut);font-size:.85rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><a class="logo" href="#">XLAxiom</a><div>
+<a href="#jobs">Use cases</a><a href="#evidence">Evidence</a><a href="#reports">Reports</a>
+<a href="https://github.com/Hardonian/XLAxiom">GitHub</a>
+<button id="theme" aria-label="Toggle color theme">◐</button></div></nav>
+
+<header class="hero">
+<span class="badge">v3.2.0 · Apache-2.0 · Python 3.11+</span>
+<h1>Numerical test failures that<br><span class="grad">explain themselves</span></h1>
+<p>Run your existing suite with <code>pytest --xlaxiom-rich-asserts</code>. With zero test changes, every
+<code>numpy.testing.assert_allclose</code> and <code>torch.testing.assert_close</code> failure gets a
+rich diagnostic diff: error distributions, ULP distance, worst offending indices, NaN/Inf and signed-zero mismatches.</p>
+<div class="install"><code id="cmd">pip install xlaxiom</code><button id="copy">Copy</button></div>
+<pre style="max-width:620px;margin:28px auto 0">$ pytest --xlaxiom-rich-asserts            # rich diffs in the failure message
+$ pytest --xlaxiom-rich-asserts --xlaxiom-save-html   # plus offline HTML reports</pre>
+</header>
+
+<section id="jobs">
+<h2>Three jobs, one toolkit</h2>
+<p class="lead">A pure-NumPy core with optional adapters. Install extras only for the frameworks you use.</p>
+<div class="grid">
+<div class="job"><h3>1 · Better test failures</h3><p>A pytest plugin that transparently wraps NumPy and PyTorch closeness assertions, plus golden-file snapshots and metamorphic markers.</p>
+<pre>pytest --xlaxiom-rich-asserts</pre></div>
+<div class="job"><h3>2 · Checkpoint diff</h3><p>Compare tensors or whole checkpoints (<code>.safetensors</code>, <code>.npz</code>, directories) and localize where numbers diverge.</p>
+<pre>xlaxiom diff a.safetensors b.safetensors</pre></div>
+<div class="job"><h3>3 · Lint &amp; quantization audit</h3><p>Sanity-lint checkpoints (NaN/Inf, dead or exploding tensors) and estimate precision-loss risk before quantizing.</p>
+<pre>xlaxiom lint model.safetensors
+xlaxiom quant-audit model.safetensors</pre></div>
+</div>
+</section>
+
+<section id="evidence">
+<h2>Evidence, not claims</h2>
+<p class="lead">Every chart below is generated by <code>scripts/build_site.py</code> from JSON committed in
+<code>docs/experiments/</code>, recorded on real hardware. Discrepancies are reported as observations, never as compiler root-cause claims.</p>
+<div class="evgrid">
+<article class="ev"><h3>CPU discovery campaign</h3><p class="stat">500/500 agree</p><p>NumPy vs JAX JIT</p><svg viewBox="0 0 640 46" class="chart" role="img" aria-label="classification breakdown"><rect x="0.0" y="0" width="640.0" height="24" class="ok"/><text x="6.0" y="40" class="lbl">pass: 500</text></svg><p>JAX eager vs JIT</p><svg viewBox="0 0 640 46" class="chart" role="img" aria-label="classification breakdown"><rect x="0.0" y="0" width="640.0" height="24" class="ok"/><text x="6.0" y="40" class="lbl">pass: 500</text></svg><p class="note">500 generated workloads, seed 1000, 39.7s on Windows-11-10.0.29683-SP0. Generated workloads are trusted bounded graphs.</p><p class="src">Source: <a href="https://github.com/Hardonian/XLAxiom/blob/main/docs/experiments/cpu-campaign-2026-10-12.json">docs/experiments/cpu-campaign-2026-10-12.json</a></p></article>
+<article class="ev"><h3>Real-GPU campaign: Tesla P40</h3><p class="stat">16/16 pass</p><svg viewBox="0 0 640 322" role="img" class="chart" aria-label="JAX CPU JIT vs JAX GPU JIT (Tesla P40) (median ms (steady state))"><text x="180" y="28" text-anchor="end" class="lbl">matmul (seed 2)</text><rect x="190" y="13" width="27.7" height="11" rx="3" class="ba"/><text x="223.7" y="23" class="val">0.0144</text><rect x="190" y="26" width="238.6" height="11" rx="3" class="bb"/><text x="434.6" y="36" class="val">0.124</text><text x="180" y="62" text-anchor="end" class="lbl">broadcasting (seed 1)</text><rect x="190" y="47" width="24.6" height="11" rx="3" class="ba"/><text x="220.6" y="57" class="val">0.0127</text><rect x="190" y="60" width="337.6" height="11" rx="3" class="bb"/><text x="533.6" y="70" class="val">0.175</text><text x="180" y="96" text-anchor="end" class="lbl">reduction (seed 3)</text><rect x="190" y="81" width="22.6" height="11" rx="3" class="ba"/><text x="218.6" y="91" class="val">0.0117</text><rect x="190" y="94" width="311.5" height="11" rx="3" class="bb"/><text x="507.5" y="104" class="val">0.161</text><text x="180" y="130" text-anchor="end" class="lbl">precision_sensitive (seed 0)</text><rect x="190" y="115" width="25.1" height="11" rx="3" class="ba"/><text x="221.1" y="125" class="val">0.013</text><rect x="190" y="128" width="380.0" height="11" rx="3" class="bb"/><text x="576.0" y="138" class="val">0.197</text><text x="180" y="164" text-anchor="end" class="lbl">matmul (seed 6)</text><rect x="190" y="149" width="33.7" height="11" rx="3" class="ba"/><text x="229.7" y="159" class="val">0.0175</text><rect x="190" y="162" width="360.9" height="11" rx="3" class="bb"/><text x="556.9" y="172" class="val">0.187</text><text x="180" y="198" text-anchor="end" class="lbl">broadcasting (seed 6)</text><rect x="190" y="183" width="31.8" height="11" rx="3" class="ba"/><text x="227.8" y="193" class="val">0.0165</text><rect x="190" y="196" width="341.9" height="11" rx="3" class="bb"/><text x="537.9" y="206" class="val">0.177</text><text x="180" y="232" text-anchor="end" class="lbl">reduction (seed 9)</text><rect x="190" y="217" width="25.7" height="11" rx="3" class="ba"/><text x="221.7" y="227" class="val">0.0133</text><rect x="190" y="230" width="258.1" height="11" rx="3" class="bb"/><text x="454.1" y="240" class="val">0.134</text><text x="180" y="266" text-anchor="end" class="lbl">precision_sensitive (seed 7)</text><rect x="190" y="251" width="23.7" height="11" rx="3" class="ba"/><text x="219.7" y="261" class="val">0.0123</text><rect x="190" y="264" width="327.3" height="11" rx="3" class="bb"/><text x="523.3" y="274" class="val">0.17</text><rect x="190" y="295" width="12" height="10" rx="2" class="ba"/><text x="208" y="304" class="lbl">JAX CPU JIT</text><rect x="360" y="295" width="12" height="10" rx="2" class="bb"/><text x="378" y="304" class="lbl">JAX GPU JIT (Tesla P40)</text><text x="632" y="304" text-anchor="end" class="val">median ms (steady state)</text></svg><p class="note">16/16 comparisons pass; max NumPy-vs-GPU abs error 1.19e-07; 0 anomalies. Compute capability 6.1, no CPU fallback. Tiny bounded kernels: timings show launch overhead, not throughput.</p><p class="src">Source: <a href="https://github.com/Hardonian/XLAxiom/blob/main/docs/experiments/epyc-gpu-campaign-p40-2026-10-13.json">docs/experiments/epyc-gpu-campaign-p40-2026-10-13.json</a></p></article>
+<article class="ev"><h3>Real-GPU campaign: Tesla V100</h3><p class="stat">16/16 pass</p><svg viewBox="0 0 640 322" role="img" class="chart" aria-label="JAX CPU JIT vs JAX GPU JIT (Tesla V100) (median ms (steady state))"><text x="180" y="28" text-anchor="end" class="lbl">matmul (seed 2)</text><rect x="190" y="13" width="23.4" height="11" rx="3" class="ba"/><text x="219.4" y="23" class="val">0.0135</text><rect x="190" y="26" width="236.6" height="11" rx="3" class="bb"/><text x="432.6" y="36" class="val">0.137</text><text x="180" y="62" text-anchor="end" class="lbl">broadcasting (seed 1)</text><rect x="190" y="47" width="23.5" height="11" rx="3" class="ba"/><text x="219.5" y="57" class="val">0.0136</text><rect x="190" y="60" width="239.1" height="11" rx="3" class="bb"/><text x="435.1" y="70" class="val">0.138</text><text x="180" y="96" text-anchor="end" class="lbl">reduction (seed 3)</text><rect x="190" y="81" width="20.8" height="11" rx="3" class="ba"/><text x="216.8" y="91" class="val">0.012</text><rect x="190" y="94" width="253.5" height="11" rx="3" class="bb"/><text x="449.5" y="104" class="val">0.147</text><text x="180" y="130" text-anchor="end" class="lbl">precision_sensitive (seed 0)</text><rect x="190" y="115" width="22.7" height="11" rx="3" class="ba"/><text x="218.7" y="125" class="val">0.0131</text><rect x="190" y="128" width="328.3" height="11" rx="3" class="bb"/><text x="524.3" y="138" class="val">0.19</text><text x="180" y="164" text-anchor="end" class="lbl">matmul (seed 6)</text><rect x="190" y="149" width="31.5" height="11" rx="3" class="ba"/><text x="227.5" y="159" class="val">0.0182</text><rect x="190" y="162" width="380.0" height="11" rx="3" class="bb"/><text x="576.0" y="172" class="val">0.22</text><text x="180" y="198" text-anchor="end" class="lbl">broadcasting (seed 6)</text><rect x="190" y="183" width="29.1" height="11" rx="3" class="ba"/><text x="225.1" y="193" class="val">0.0168</text><rect x="190" y="196" width="254.5" height="11" rx="3" class="bb"/><text x="450.5" y="206" class="val">0.147</text><text x="180" y="232" text-anchor="end" class="lbl">reduction (seed 9)</text><rect x="190" y="217" width="21.9" height="11" rx="3" class="ba"/><text x="217.9" y="227" class="val">0.0126</text><rect x="190" y="230" width="238.1" height="11" rx="3" class="bb"/><text x="434.1" y="240" class="val">0.138</text><text x="180" y="266" text-anchor="end" class="lbl">precision_sensitive (seed 7)</text><rect x="190" y="251" width="21.4" height="11" rx="3" class="ba"/><text x="217.4" y="261" class="val">0.0124</text><rect x="190" y="264" width="220.8" height="11" rx="3" class="bb"/><text x="416.8" y="274" class="val">0.128</text><rect x="190" y="295" width="12" height="10" rx="2" class="ba"/><text x="208" y="304" class="lbl">JAX CPU JIT</text><rect x="360" y="295" width="12" height="10" rx="2" class="bb"/><text x="378" y="304" class="lbl">JAX GPU JIT (Tesla V100)</text><text x="632" y="304" text-anchor="end" class="val">median ms (steady state)</text></svg><p class="note">16/16 comparisons pass; max NumPy-vs-GPU abs error 1.19e-07; 0 anomalies. Compute capability 7.0, no CPU fallback. Tiny bounded kernels: timings show launch overhead, not throughput.</p><p class="src">Source: <a href="https://github.com/Hardonian/XLAxiom/blob/main/docs/experiments/epyc-gpu-campaign-v100-2026-10-13.json">docs/experiments/epyc-gpu-campaign-v100-2026-10-13.json</a></p></article>
+<article class="ev"><h3>Cross-device consistency</h3><p class="stat">4/4 bit-identical</p><table><thead><tr><th>Workload</th><th>P40</th><th>V100</th><th>Result</th></tr></thead><tbody><tr><td>broadcast-mean</td><td>2</td><td>2</td><td>identical</td></tr><tr><td>matmul-8x8</td><td>512</td><td>512</td><td>identical</td></tr><tr><td>reduction-transpose</td><td>1176</td><td>1176</td><td>identical</td></tr><tr><td>tanh-saturation</td><td>56.56022644</td><td>56.56022644</td><td>identical</td></tr></tbody></table><p class="note">AMD EPYC 7452, Ubuntu 26.04, driver 580.178.04, CUDA 13.0. Placement verified: True.</p><p class="src">Source: <a href="https://github.com/Hardonian/XLAxiom/blob/main/docs/experiments/epyc-cross-device-consistency-2026-10-13.json">docs/experiments/epyc-cross-device-consistency-2026-10-13.json</a></p></article>
+<article class="ev"><h3>JAX version matrix (synthetic control)</h3><p class="stat">detected in 2/2 envs</p><table><thead><tr><th>Isolated env</th><th>Class</th><th>Max abs</th><th>Max rel</th></tr></thead><tbody><tr><td>jax-0.11.1-cpu</td><td>numerical_discrepancy</td><td>0.125</td><td>6.25e+04</td></tr><tr><td>jax-0.11.2-cpu</td><td>numerical_discrepancy</td><td>0.125</td><td>6.25e+04</td></tr></tbody></table><p class="note">Case <code>synthetic-control-reduced.json</code> is a <strong>synthetic control</strong> with an injected fault: XLAxiom must detect it in every version. Pairwise verdict: stable_failure (same observation class).</p><p class="src">Source: <a href="https://github.com/Hardonian/XLAxiom/blob/main/docs/experiments/matrix-0.11.json">docs/experiments/matrix-0.11.json</a></p></article>
+</div>
+</section>
+
+<section id="reports">
+<h2>See a report</h2>
+<p class="lead">Self-contained offline HTML diagnostics, as produced by <code>--xlaxiom-save-html</code> and the CLI.</p>
+<div class="links">
+<a href="assets/report-sample-diff.html">Sample diff report →</a>
+<a href="assets/report-sample-lint.html">Sample lint report →</a>
+<a href="https://github.com/Hardonian/XLAxiom/tree/main/docs">Documentation</a>
+<a href="https://github.com/Hardonian/XLAxiom/blob/main/docs/architecture/overview.md">Architecture</a>
+<a href="https://pypi.org/project/xlaxiom/">PyPI</a>
+<a href="https://github.com/Hardonian/XLAxiom">Source on GitHub</a>
+</div>
+</section>
+
+<footer>
+XLAxiom is an independent open-source project. It is not affiliated with, endorsed by, or sponsored by Google LLC
+or the JAX, XLA, OpenXLA, PyTorch, NVIDIA, or Hugging Face projects. All product names are trademarks of their respective owners.
+</footer>
+</div>
+<script>
+(function(){
+var b=document.getElementById('copy');
+b.addEventListener('click',function(){var t=document.getElementById('cmd').textContent;
+(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){b.textContent='Copied ✓';setTimeout(function(){b.textContent='Copy'},1600)},function(){b.textContent='Select & copy'});});
+var r=document.documentElement,k='xlaxiom-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+document.getElementById('theme').addEventListener('click',function(){
+var dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+r.dataset.theme=dark?'light':'dark';localStorage.setItem(k,r.dataset.theme);});
+})();
+</script>
+</body>
+</html>

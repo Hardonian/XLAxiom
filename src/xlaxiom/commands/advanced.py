@@ -1,0 +1,434 @@
+"""Advanced commands: metamorphic, property, corpus, matrix and research tooling.
+
+Parser registration only; handlers live in :mod:`xlaxiom.cli` so that
+``xlaxiom.cli.<name>`` remains the single patchable location.
+"""
+
+from __future__ import annotations
+
+import argparse
+
+COMMANDS: tuple[str, ...] = ('bisect', 'attest', 'environment', 'runtime', 'cache', 'stability', 'readiness', 'efficiency', 'historical', 'historical-study', 'historical-matrix', 'gradient', 'gradient-campaign', 'gradient-compare', 'campaign', 'property', 'relation', 'matrix', 'bundle', 'corpus')
+
+
+def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    # Resolved at call time (inside parser()) to avoid an import cycle and to keep
+    # the original late-binding semantics for patched handlers.
+    from ..cli import (  # noqa: PLC0415
+        CAMPAIGN_PROFILES,
+        PROPERTY_BACKENDS,
+        RUNTIME_PROFILES,
+        command_attest_sign,
+        command_attest_verify,
+        command_bisect,
+        command_bundle_create,
+        command_bundle_run,
+        command_bundle_validate,
+        command_cache,
+        command_campaign,
+        command_corpus_build,
+        command_corpus_metamorphic,
+        command_corpus_validate,
+        command_efficiency,
+        command_environment_capture,
+        command_environment_compare,
+        command_gradient,
+        command_gradient_campaign,
+        command_gradient_compare,
+        command_historical,
+        command_historical_matrix,
+        command_historical_study,
+        command_matrix_doctor,
+        command_matrix_relation,
+        command_matrix_run,
+        command_property_campaign,
+        command_property_compare,
+        command_property_coverage,
+        command_property_list,
+        command_property_run,
+        command_property_sharpness,
+        command_readiness,
+        command_relation_create,
+        command_relation_minimize,
+        command_relation_report,
+        command_relation_reproduce,
+        command_relation_run,
+        command_runtime_compare,
+        command_runtime_list,
+        command_stability,
+        curated_properties,
+    )
+
+    bisect_parser = commands.add_parser(
+        "bisect", help="pinpoint compiler regression version via binary search"
+    )
+    bisect_parser.add_argument("--case", required=True, help="path to failing case JSON")
+    bisect_parser.add_argument(
+        "--versions", required=True, help="comma-separated list of versions to search"
+    )
+    bisect_parser.add_argument(
+        "--timeout-s", type=float, default=90.0, help="per-version timeout in seconds"
+    )
+    bisect_parser.add_argument("--output", help="optional output path for bisect results JSON")
+    bisect_parser.set_defaults(func=command_bisect)
+
+    attest_parser = commands.add_parser(
+        "attest", help="create detached signatures with a maintainer-supplied private key"
+    )
+    attest_commands = attest_parser.add_subparsers(dest="attest_command", required=True)
+    attest_sign = attest_commands.add_parser("sign", help="sign a release evidence file")
+    attest_sign.add_argument("--subject", required=True)
+    attest_sign.add_argument("--private-key", required=True)
+    attest_sign.add_argument("--output", required=True)
+    attest_sign.set_defaults(func=command_attest_sign)
+    attest_verify = attest_commands.add_parser("verify", help="verify a detached release signature")
+    attest_verify.add_argument("--attestation", required=True)
+    attest_verify.add_argument("--subject", required=True)
+    attest_verify.add_argument("--public-key", required=True)
+    attest_verify.set_defaults(func=command_attest_verify)
+    environment_parser = commands.add_parser(
+        "environment", help="capture or compare redacted independent-host evidence"
+    )
+    environment_commands = environment_parser.add_subparsers(
+        dest="environment_command", required=True
+    )
+    environment_capture = environment_commands.add_parser("capture", help="capture this host")
+    environment_capture.add_argument(
+        "--label", required=True, help="operator-supplied non-secret label"
+    )
+    environment_capture.add_argument("--output", required=True)
+    environment_capture.set_defaults(func=command_environment_capture)
+    environment_compare = environment_commands.add_parser(
+        "compare", help="assess whether two records establish independent hosts"
+    )
+    environment_compare.add_argument("--primary", required=True)
+    environment_compare.add_argument("--secondary", required=True)
+    environment_compare.add_argument("--output")
+    environment_compare.set_defaults(func=command_environment_compare)
+    runtime_parser = commands.add_parser(
+        "runtime", help="run isolated CPU thread/runtime profile comparisons"
+    )
+    runtime_commands = runtime_parser.add_subparsers(dest="runtime_command", required=True)
+    runtime_list = runtime_commands.add_parser("list", help="list reviewed runtime profiles")
+    runtime_list.set_defaults(func=command_runtime_list)
+    runtime_compare = runtime_commands.add_parser(
+        "compare", help="run a fresh child comparison under one profile"
+    )
+    runtime_compare.add_argument("--case", required=True)
+    runtime_compare.add_argument("--profile", choices=tuple(RUNTIME_PROFILES), required=True)
+    runtime_compare.add_argument("--mode", choices=("jax-eager", "jax-jit", "jax-eager-vs-jit"))
+    runtime_compare.add_argument("--output")
+    runtime_compare.set_defaults(func=command_runtime_compare)
+    cache_parser = commands.add_parser(
+        "cache", help="assess bounded cold/warm compilation evidence conservatively"
+    )
+    cache_parser.add_argument("--cold", required=True, help="first compilation JSON record")
+    cache_parser.add_argument("--warm", required=True, help="second compilation JSON record")
+    cache_parser.add_argument("--max-relative-warm-compile", type=float, default=0.1)
+    cache_parser.add_argument("--output")
+    cache_parser.set_defaults(func=command_cache)
+
+    stability_parser = commands.add_parser(
+        "stability", help="repeat one backend and detect output nondeterminism"
+    )
+    stability_parser.add_argument("--case", required=True)
+    stability_parser.add_argument(
+        "--backend", choices=("numpy", "jax-eager", "jax-jit"), default="jax-jit"
+    )
+    stability_parser.add_argument("--runs", type=int, default=3)
+    stability_parser.add_argument("--output")
+    stability_parser.set_defaults(func=command_stability)
+    readiness_parser = commands.add_parser(
+        "readiness", help="assess evidence needed before a human files an upstream issue"
+    )
+    readiness_parser.add_argument("--case", required=True)
+    readiness_parser.add_argument(
+        "--reproduction-evidence",
+        action="append",
+        help="checksummed JSON from `xlaxiom reproduce --output`; repeat for each host",
+    )
+    readiness_parser.add_argument(
+        "--environment-evidence",
+        action="append",
+        help="validated host-environment JSON bound by a reproduction record; repeat as needed",
+    )
+    readiness_parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="exit nonzero until every readiness check passes",
+    )
+    readiness_parser.add_argument(
+        "--preflight",
+        action="store_true",
+        help="run automated pre-flight audit",
+    )
+    readiness_parser.add_argument("--markdown", help="optional issue markdown draft path")
+    readiness_parser.add_argument("--output", help="output JSON path")
+    readiness_parser.set_defaults(func=command_readiness)
+
+    efficiency_parser = commands.add_parser(
+        "efficiency", help="analyze FLOPs, memory traffic, and roofline intensity"
+    )
+    efficiency_parser.add_argument("--case", required=True, help="case artifact JSON path")
+    efficiency_parser.add_argument(
+        "--hardware",
+        default="nvidia-v100",
+        help=(
+            "hardware target profile (nvidia-v100, nvidia-a100, nvidia-h100, "
+            "google-tpu-v5e, cpu-avx512)"
+        ),
+    )
+
+    efficiency_parser.add_argument(
+        "--empirical",
+        action="store_true",
+        help="measure live execution latency and calculate achieved empirical roofline metrics",
+    )
+    efficiency_parser.add_argument("--output", help="output JSON path")
+    efficiency_parser.set_defaults(func=command_efficiency)
+
+    historical_parser = commands.add_parser(
+        "historical", help="replay trusted adapters for documented historical regressions"
+    )
+    historical_parser.set_defaults(func=command_historical)
+    historical_study = commands.add_parser(
+        "historical-study", help="run per-operation #40634 study"
+    )
+    historical_study.add_argument("--output")
+    historical_study.set_defaults(func=command_historical_study)
+    historical_matrix = commands.add_parser(
+        "historical-matrix", help="run #40634 study in isolated versions"
+    )
+    historical_matrix.add_argument("--version", action="append", required=True)
+    historical_matrix.add_argument("--output", required=True)
+    historical_matrix.set_defaults(func=command_historical_matrix)
+    gradient_parser = commands.add_parser(
+        "gradient", help="run a bounded declarative analytic-gradient case"
+    )
+    gradient_parser.add_argument("--seed", type=int, default=0)
+    gradient_parser.add_argument(
+        "--higher-order",
+        action="store_true",
+        help="evaluate higher-order autodiff (HVP) against analytic Hessian",
+    )
+    gradient_parser.add_argument(
+        "--audit-invariants",
+        action="store_true",
+        help="audit Clairaut symmetry, linearity, and Taylor consistency of higher-order autodiff",
+    )
+    gradient_parser.add_argument("--output", help="output JSON path")
+    gradient_parser.set_defaults(func=command_gradient)
+
+    gradient_campaign = commands.add_parser(
+        "gradient-campaign", help="run bounded analytic-gradient research cases"
+    )
+    gradient_campaign.add_argument("--cases", type=int, default=20)
+    gradient_campaign.add_argument("--seed", type=int, default=0)
+    gradient_campaign.add_argument("--output")
+    gradient_campaign.set_defaults(func=command_gradient_campaign)
+    gradient_compare = commands.add_parser(
+        "gradient-compare", help="compare two gradient-campaign evidence artifacts"
+    )
+    gradient_compare.add_argument("--baseline", required=True)
+    gradient_compare.add_argument("--comparison", required=True)
+    gradient_compare.add_argument("--output")
+    gradient_compare.set_defaults(func=command_gradient_compare)
+    campaign_parser = commands.add_parser(
+        "campaign", help="run a bounded trusted CPU NumPy/JAX differential campaign"
+    )
+    campaign_parser.add_argument("--profile", choices=tuple(CAMPAIGN_PROFILES), default="standard")
+    campaign_parser.add_argument("--cases", type=int)
+    campaign_parser.add_argument("--seed", type=int)
+    campaign_parser.add_argument("--max-duration-s", type=float)
+    campaign_parser.add_argument("--output")
+    campaign_parser.add_argument(
+        "--isolate",
+        action="store_true",
+        help=(
+            "run each case in a spawned child under a hard timeout, so a hung kernel or "
+            "an out-of-memory failure contains one case instead of the whole campaign"
+        ),
+    )
+    campaign_parser.add_argument(
+        "--case-timeout-s", type=float, help="per-case timeout with --isolate"
+    )
+    campaign_parser.add_argument(
+        "--case-memory-mb",
+        type=int,
+        help="per-case resident-memory limit with --isolate (16–65536 MiB)",
+    )
+    campaign_parser.set_defaults(func=command_campaign)
+    property_parser = commands.add_parser(
+        "property", help="inspect or run reviewed declarative metamorphic properties"
+    )
+    property_commands = property_parser.add_subparsers(dest="property_command", required=True)
+    property_list = property_commands.add_parser("list", help="list the curated property corpus")
+    property_list.set_defaults(func=command_property_list)
+    property_run = property_commands.add_parser(
+        "run", help="run all or selected curated metamorphic properties"
+    )
+    property_run.add_argument(
+        "--property",
+        action="append",
+        choices=tuple(
+            property_definition.identifier for property_definition in curated_properties()
+        ),
+        help="property identifier; repeat to select more than one (default: all)",
+    )
+    property_run.add_argument("--seed", type=int, default=0)
+    property_run.add_argument("--backend", choices=PROPERTY_BACKENDS, default="jax-jit")
+    property_run.add_argument("--rtol", type=float, help="explicit property relative tolerance")
+    property_run.add_argument("--atol", type=float, help="explicit property absolute tolerance")
+    property_run.add_argument("--x64", action="store_true", help="run in a clean JAX x64 process")
+    property_run.add_argument("--output", help="JSON evidence path")
+    property_run.set_defaults(func=command_property_run)
+    property_campaign = property_commands.add_parser(
+        "campaign", help="run deterministic property shards across a bounded seed range"
+    )
+    property_campaign.add_argument("--cases", type=int, default=20)
+    property_campaign.add_argument("--seed", type=int, default=0)
+    property_campaign.add_argument(
+        "--property",
+        action="append",
+        choices=tuple(
+            property_definition.identifier for property_definition in curated_properties()
+        ),
+        help="property identifier; repeat to select more than one (default: all)",
+    )
+    property_campaign.add_argument(
+        "--x64", action="store_true", help="run in a clean JAX x64 process"
+    )
+    property_campaign.add_argument("--backend", choices=PROPERTY_BACKENDS, default="jax-jit")
+    property_campaign.add_argument(
+        "--rtol", type=float, help="explicit property relative tolerance"
+    )
+    property_campaign.add_argument(
+        "--atol", type=float, help="explicit property absolute tolerance"
+    )
+    property_campaign.add_argument("--output", help="JSON evidence path")
+    property_campaign.set_defaults(func=command_property_campaign)
+    property_compare = property_commands.add_parser(
+        "compare", help="compare identical property workloads across two backends"
+    )
+    property_compare.add_argument("--baseline", required=True)
+    property_compare.add_argument("--comparison", required=True)
+    property_compare.add_argument("--output", help="JSON comparison evidence path")
+    property_compare.set_defaults(func=command_property_compare)
+    property_coverage_parser = property_commands.add_parser(
+        "coverage", help="report reviewed operations, dtypes, ranks, and edge-value coverage"
+    )
+    property_coverage_parser.add_argument("--seed", type=int, default=0)
+    property_coverage_parser.add_argument("--output", help="JSON evidence path")
+    property_coverage_parser.set_defaults(func=command_property_coverage)
+    property_sharpness_parser = property_commands.add_parser(
+        "sharpness", help="evaluate mutant kill rate and fault-detection power of a property"
+    )
+    property_sharpness_parser.add_argument(
+        "--property",
+        required=True,
+        choices=tuple(
+            property_definition.identifier for property_definition in curated_properties()
+        ),
+    )
+    property_sharpness_parser.add_argument("--seed", type=int, default=42)
+    property_sharpness_parser.add_argument("--backend", default="numpy")
+    property_sharpness_parser.add_argument("--output", help="JSON evidence path")
+    property_sharpness_parser.set_defaults(func=command_property_sharpness)
+    relation_parser = commands.add_parser(
+        "relation", help="create, minimize, reproduce, and report relational case artifacts"
+    )
+    relation_commands = relation_parser.add_subparsers(dest="relation_command", required=True)
+    relation_create = relation_commands.add_parser(
+        "create", help="materialize a curated property as a portable relational artifact"
+    )
+    relation_create.add_argument(
+        "--property",
+        required=True,
+        choices=tuple(
+            property_definition.identifier for property_definition in curated_properties()
+        ),
+    )
+    relation_create.add_argument("--seed", type=int, default=0)
+    relation_create.add_argument(
+        "--backend", choices=("numpy", "jax-eager", "jax-jit"), default="jax-jit"
+    )
+    relation_create.add_argument("--output", required=True)
+    relation_create.set_defaults(func=command_relation_create)
+    relation_run = relation_commands.add_parser("run", help="execute a relational artifact")
+    relation_run.add_argument("--case", required=True)
+    relation_run.add_argument("--output")
+    relation_run.set_defaults(func=command_relation_run)
+    relation_minimize = relation_commands.add_parser(
+        "minimize", help="failure-preserving minimization of both relation sides"
+    )
+    relation_minimize.add_argument("--case", required=True)
+    relation_minimize.add_argument("--output", required=True)
+    relation_minimize.add_argument("--max-evaluations", type=int, default=64)
+    relation_minimize.set_defaults(func=command_relation_minimize)
+    relation_reproduce = relation_commands.add_parser(
+        "reproduce", help="reexecute a relational artifact in fresh processes"
+    )
+    relation_reproduce.add_argument("--case", required=True)
+    relation_reproduce.add_argument("--attempts", type=int, default=2)
+    relation_reproduce.add_argument("--timeout-s", type=float, default=60.0)
+    relation_reproduce.set_defaults(func=command_relation_reproduce)
+    relation_report = relation_commands.add_parser(
+        "report", help="write JSON and Markdown evidence for a relational artifact"
+    )
+    relation_report.add_argument("--case", required=True)
+    relation_report.add_argument("--output", required=True)
+    relation_report.set_defaults(func=command_relation_report)
+    matrix_parser = commands.add_parser("matrix", help="run isolated JAX version matrices")
+    matrix_commands = matrix_parser.add_subparsers(dest="matrix_command", required=True)
+    matrix_run = matrix_commands.add_parser("run")
+    matrix_run.add_argument("--config", required=True)
+    matrix_run.add_argument("--case", required=True)
+    matrix_run.add_argument("--output", required=True)
+    matrix_run.set_defaults(func=command_matrix_run)
+
+    matrix_relation = matrix_commands.add_parser("relation")
+    matrix_relation.add_argument("--config", required=True)
+    matrix_relation.add_argument("--case", required=True)
+    matrix_relation.add_argument("--output", required=True)
+    matrix_relation.set_defaults(func=command_matrix_relation)
+    matrix_doctor = matrix_commands.add_parser("doctor")
+    matrix_doctor.set_defaults(func=command_matrix_doctor)
+    bundle_parser = commands.add_parser("bundle", help="create and validate portable case bundles")
+    bundle_commands = bundle_parser.add_subparsers(dest="bundle_command", required=True)
+    bundle_create = bundle_commands.add_parser("create")
+    bundle_create.add_argument("--case", action="append", required=True)
+    bundle_create.add_argument("--output", required=True)
+    bundle_create.set_defaults(func=command_bundle_create)
+    bundle_validate = bundle_commands.add_parser("validate")
+    bundle_validate.add_argument("--bundle", required=True)
+    bundle_validate.set_defaults(func=command_bundle_validate)
+    bundle_run = bundle_commands.add_parser("run")
+    bundle_run.add_argument("--bundle", required=True)
+    bundle_run.add_argument("--output", required=True)
+    bundle_run.set_defaults(func=command_bundle_run)
+    corpus_parser = commands.add_parser(
+        "corpus", help="build and validate the curated reproducible corpus"
+    )
+    corpus_commands = corpus_parser.add_subparsers(dest="corpus_command", required=True)
+    corpus_build = corpus_commands.add_parser("build", help="build the curated corpus")
+    corpus_build.add_argument("--cases", type=int, default=8)
+    corpus_build.add_argument("--seed", type=int, default=0)
+    corpus_build.add_argument("--reproductions", type=int, default=2)
+    corpus_build.add_argument("--minimize-evaluations", type=int, default=64)
+    corpus_build.add_argument("--backend", choices=PROPERTY_BACKENDS, default="jax-jit")
+    corpus_build.add_argument("--x64", action="store_true", help="enable JAX x64 before execution")
+    corpus_build.add_argument("--output", default="corpus/findings.json")
+    corpus_build.set_defaults(func=command_corpus_build)
+    corpus_validate = corpus_commands.add_parser("validate", help="validate a corpus document")
+    corpus_validate.add_argument("--corpus", required=True)
+    corpus_validate.set_defaults(func=command_corpus_validate)
+    corpus_metamorphic = corpus_commands.add_parser(
+        "metamorphic", help="check every registered metamorphic property"
+    )
+    corpus_metamorphic.add_argument("--seed", type=int, default=0)
+    corpus_metamorphic.add_argument("--backend", choices=PROPERTY_BACKENDS, default="jax-jit")
+    corpus_metamorphic.add_argument(
+        "--x64", action="store_true", help="enable JAX x64 before execution"
+    )
+    corpus_metamorphic.add_argument("--output")
+    corpus_metamorphic.set_defaults(func=command_corpus_metamorphic)
