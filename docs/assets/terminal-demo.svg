@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" role="img" aria-label="Animated terminal: pytest --xlaxiom-rich-asserts prints an enriched assertion failure with SNR, cosine similarity, error percentiles, a subnormal-underflow root cause, a repro snippet and an HTML report path">
+  <style>
+    .win{fill:#f6f8fa;stroke:#d0d7de}
+    .bar{fill:#eaeef2}
+    .l{font:13px ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;fill:#1f2328;white-space:pre;opacity:0;animation:show 14s infinite}
+    .p{fill:#1a7f37}.e{fill:#cf222e}.d{fill:#59636e}.k{fill:#0969da}.w{fill:#9a6700}
+    .dot1{fill:#ff5f57}.dot2{fill:#febc2e}.dot3{fill:#28c840}
+    @keyframes show{0%{opacity:0}2%{opacity:1}92%{opacity:1}96%{opacity:0}100%{opacity:0}}
+    @media (prefers-color-scheme: dark){
+      .win{fill:#0d1117;stroke:#30363d}.bar{fill:#161b22}
+      .l{fill:#e6edf3}.p{fill:#3fb950}.e{fill:#ff7b72}.d{fill:#9198a1}.k{fill:#79c0ff}.w{fill:#d29922}
+    }
+    @media (prefers-reduced-motion: reduce){.l{animation:none;opacity:1}}
+  </style>
+  <rect class="win" x="0.5" y="0.5" width="899" height="469" rx="10"/>
+  <path class="bar" d="M1 10a9 9 0 0 1 9-9h880a9 9 0 0 1 9 9v22H1z"/>
+  <circle class="dot1" cx="20" cy="16" r="6"/><circle class="dot2" cx="40" cy="16" r="6"/><circle class="dot3" cx="60" cy="16" r="6"/>
+  <g transform="translate(18 58)">
+    <text class="l" y="0" style="animation-delay:0s"><tspan class="p">$</tspan> pytest --xlaxiom-rich-asserts --xlaxiom-save-html tests/test_softmax.py</text>
+    <text class="l d" y="22" style="animation-delay:.8s">============================ test session starts ============================</text>
+    <text class="l" y="40" style="animation-delay:1.2s">tests/test_softmax.py <tspan class="e">F</tspan>                                                   [100%]</text>
+    <text class="l e" y="62" style="animation-delay:1.8s">E   === torch.testing.assert_close (XLAxiom): [FAIL] FAILED ===</text>
+    <text class="l" y="80" style="animation-delay:2.2s">E   Shape: (8, 4096) vs (8, 4096) | Dtype: float32 vs float32</text>
+    <text class="l" y="98" style="animation-delay:2.5s">E   Mismatched elements: 412 / 32768 (1.26%)</text>
+    <text class="l" y="116" style="animation-delay:2.8s">E   Max absolute error: 9.183550e-39 | Mean abs: 1.154672e-40</text>
+    <text class="l" y="134" style="animation-delay:3.1s">E   Max relative error: 1.000000e+00 | RMS error: 1.020713e-39</text>
+    <text class="l" y="152" style="animation-delay:3.4s">E   Signal-to-Noise Ratio (SNR): <tspan class="k">41.27 dB</tspan> | Cosine similarity: <tspan class="k">0.999962</tspan></text>
+    <text class="l" y="170" style="animation-delay:3.7s">E   Error percentiles: p50=0.00e+00, p90=0.00e+00, p99=8.71e-39</text>
+    <text class="l w" y="188" style="animation-delay:4.2s">E   Root-Cause Diagnosis: Subnormal underflow: 412 values flushed to zero in actual tensor</text>
+    <text class="l d" y="210" style="animation-delay:4.8s">E   --- Minimal Reproduction Snippet ---</text>
+    <text class="l d" y="228" style="animation-delay:5.0s">E   import numpy as np</text>
+    <text class="l d" y="246" style="animation-delay:5.1s">E   from xlaxiom import assert_close</text>
+    <text class="l d" y="264" style="animation-delay:5.2s">E   # Shape: (8, 4096), Dtype: float32</text>
+    <text class="l d" y="282" style="animation-delay:5.3s">E   actual = ...  # Replace with evaluated function output</text>
+    <text class="l d" y="300" style="animation-delay:5.4s">E   desired = ... # Replace with reference baseline output</text>
+    <text class="l d" y="318" style="animation-delay:5.5s">E   assert_close(actual, desired, rtol=0.0001, atol=0.0)</text>
+    <text class="l k" y="340" style="animation-delay:6.1s">E   [Interactive HTML Report]: /home/dev/proj/.xlaxiom-reports/torch_assert_1765249619000.html</text>
+    <text class="l d" y="366" style="animation-delay:6.8s">========================== short test summary info ==========================</text>
+    <text class="l" y="384" style="animation-delay:7.0s"><tspan class="e">FAILED</tspan> tests/test_softmax.py::test_softmax_matches_reference</text>
+    <text class="l e" y="406" style="animation-delay:7.4s">============================= 1 failed in 0.84s =============================</text>
+  </g>
+</svg>

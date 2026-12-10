@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XLAxiom — evidence-first numerical verification</title>
+<meta name="description" content="Rich numerical assertion diagnostics for pytest with zero code changes, checkpoint diffs, and lint/quantization audits.">
+<style>
+:root{--bg:#0b0d12;--fg:#e7e9ee;--mut:#9aa3b2;--card:#141821;--line:#262c38;--acc:#7c9cff;--acc2:#38d39f;--bad:#ff6b6b}
+@media (prefers-color-scheme:light){:root{--bg:#fafbfc;--fg:#141821;--mut:#5a6372;--card:#fff;--line:#e3e6ec;--acc:#3d5bd9;--acc2:#0f9d6b}}
+:root[data-theme=dark]{--bg:#0b0d12;--fg:#e7e9ee;--mut:#9aa3b2;--card:#141821;--line:#262c38;--acc:#7c9cff;--acc2:#38d39f}
+:root[data-theme=light]{--bg:#fafbfc;--fg:#141821;--mut:#5a6372;--card:#fff;--line:#e3e6ec;--acc:#3d5bd9;--acc2:#0f9d6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--acc)}code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+nav{display:flex;justify-content:space-between;align-items:center;padding:18px 0}nav a{margin-left:18px;text-decoration:none;color:var(--mut)}nav a:hover{color:var(--fg)}
+.logo{font-weight:800;letter-spacing:-.02em;color:var(--fg)!important;margin:0!important}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:6px 12px}
+.hero{padding:72px 0 48px;text-align:center}
+.hero h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.1;letter-spacing:-.03em;margin:0 0 16px}
+.grad{background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--mut);max-width:680px;margin:0 auto 28px;font-size:1.1rem}
+.install{display:inline-flex;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px 10px 18px}
+.install code{font-size:1.05rem}
+pre{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;overflow:auto;text-align:left;font-size:.9rem}
+.badge{display:inline-block;font-size:.8rem;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:2px 10px;margin-bottom:18px}
+section{padding:48px 0}h2{font-size:1.9rem;letter-spacing:-.02em;margin:0 0 8px}.lead{color:var(--mut);margin:0 0 28px}
+.grid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.job,.ev{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.job h3,.ev h3{margin:0 0 6px}.job p{color:var(--mut);margin:0 0 12px}.job pre{margin:0;padding:12px;font-size:.82rem}
+.ev .stat{font-size:1.6rem;font-weight:800;color:var(--acc2);margin:0 0 10px}
+.evgrid{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(460px,1fr))}
+@media (max-width:540px){.evgrid{grid-template-columns:1fr}}
+.chart{width:100%;height:auto;margin:6px 0}.chart .lbl{fill:var(--mut);font-size:12px}.chart .val{fill:var(--fg);font-size:11px}
+.chart .ba{fill:var(--acc)}.chart .bb{fill:var(--acc2)}.chart .ok{fill:var(--acc2)}.chart .bad{fill:var(--bad)}
+table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:600}
+.note{color:var(--mut);font-size:.85rem}.src{font-size:.78rem;color:var(--mut);margin:8px 0 0}
+.links a{display:inline-block;margin:6px 10px 6px 0;padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card);text-decoration:none}
+footer{border-top:1px solid var(--line);padding:28px 0 48px;color:var(--mut);font-size:.85rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav><a class="logo" href="#">XLAxiom</a><div>
+<a href="#jobs">Use cases</a><a href="#evidence">Evidence</a><a href="#reports">Reports</a>
+<a href="https://github.com/Hardonian/XLAxiom">GitHub</a>
+<button id="theme" aria-label="Toggle color theme">◐</button></div></nav>
+
+<header class="hero">
+<span class="badge">v{{VERSION}} · Apache-2.0 · Python 3.11+</span>
+<h1>Numerical test failures that<br><span class="grad">explain themselves</span></h1>
+<p>Run your existing suite with <code>pytest --xlaxiom-rich-asserts</code>. With zero test changes, every
+<code>numpy.testing.assert_allclose</code> and <code>torch.testing.assert_close</code> failure gets a
+rich diagnostic diff: error distributions, ULP distance, worst offending indices, NaN/Inf and signed-zero mismatches.</p>
+<div class="install"><code id="cmd">pip install xlaxiom</code><button id="copy">Copy</button></div>
+<pre style="max-width:620px;margin:28px auto 0">$ pytest --xlaxiom-rich-asserts            # rich diffs in the failure message
+$ pytest --xlaxiom-rich-asserts --xlaxiom-save-html   # plus offline HTML reports</pre>
+</header>
+
+<section id="jobs">
+<h2>Three jobs, one toolkit</h2>
+<p class="lead">A pure-NumPy core with optional adapters. Install extras only for the frameworks you use.</p>
+<div class="grid">
+<div class="job"><h3>1 · Better test failures</h3><p>A pytest plugin that transparently wraps NumPy and PyTorch closeness assertions, plus golden-file snapshots and metamorphic markers.</p>
+<pre>pytest --xlaxiom-rich-asserts</pre></div>
+<div class="job"><h3>2 · Checkpoint diff</h3><p>Compare tensors or whole checkpoints (<code>.safetensors</code>, <code>.npz</code>, directories) and localize where numbers diverge.</p>
+<pre>xlaxiom diff a.safetensors b.safetensors</pre></div>
+<div class="job"><h3>3 · Lint &amp; quantization audit</h3><p>Sanity-lint checkpoints (NaN/Inf, dead or exploding tensors) and estimate precision-loss risk before quantizing.</p>
+<pre>xlaxiom lint model.safetensors
+xlaxiom quant-audit model.safetensors</pre></div>
+</div>
+</section>
+
+<section id="evidence">
+<h2>Evidence, not claims</h2>
+<p class="lead">Every chart below is generated by <code>scripts/build_site.py</code> from JSON committed in
+<code>docs/experiments/</code>, recorded on real hardware. Discrepancies are reported as observations, never as compiler root-cause claims.</p>
+<div class="evgrid">
+{{EVIDENCE}}
+</div>
+</section>
+
+<section id="reports">
+<h2>See a report</h2>
+<p class="lead">Self-contained offline HTML diagnostics, as produced by <code>--xlaxiom-save-html</code> and the CLI.</p>
+<div class="links">
+<a href="assets/report-sample-diff.html">Sample diff report →</a>
+<a href="assets/report-sample-lint.html">Sample lint report →</a>
+<a href="https://github.com/Hardonian/XLAxiom/tree/main/docs">Documentation</a>
+<a href="https://github.com/Hardonian/XLAxiom/blob/main/docs/architecture/overview.md">Architecture</a>
+<a href="https://pypi.org/project/xlaxiom/">PyPI</a>
+<a href="https://github.com/Hardonian/XLAxiom">Source on GitHub</a>
+</div>
+</section>
+
+<footer>
+XLAxiom is an independent open-source project. It is not affiliated with, endorsed by, or sponsored by Google LLC
+or the JAX, XLA, OpenXLA, PyTorch, NVIDIA, or Hugging Face projects. All product names are trademarks of their respective owners.
+</footer>
+</div>
+<script>
+(function(){
+var b=document.getElementById('copy');
+b.addEventListener('click',function(){var t=document.getElementById('cmd').textContent;
+(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){b.textContent='Copied ✓';setTimeout(function(){b.textContent='Copy'},1600)},function(){b.textContent='Select & copy'});});
+var r=document.documentElement,k='xlaxiom-theme',s=localStorage.getItem(k);if(s)r.dataset.theme=s;
+document.getElementById('theme').addEventListener('click',function(){
+var dark=r.dataset.theme?r.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+r.dataset.theme=dark?'light':'dark';localStorage.setItem(k,r.dataset.theme);});
+})();
+</script>
+</body>
+</html>

@@ -72,6 +72,9 @@ Compatible additions retain the current version; incompatible changes introduce 
 schema and a tested one-way migration command before the writer default changes. The
 v1 JSON-schema documents are in [`schemas/`](schemas/).
 
+## Versioning
+
+The package version has a single source of truth: `src/xlaxiom/_version.py` (read dynamically by Hatchling). Tags, PyPI releases, and CHANGELOG headings follow it. Historical commits titled `v0.2.0` (`1951ae9`, `07a2c98`) referred to an internal compiler-cache sub-feature, not the package version.
 
 ## Hybrid Rust/Python Release Gates (v3.3.0+)
 

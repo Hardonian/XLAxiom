@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pytest
 
@@ -189,7 +191,10 @@ def test_colab_notebook_generator(tmp_path: Path) -> None:
 
     badge = colab_badge_markdown("Hardonian/XLAxiom", "notebooks/test.ipynb")
     assert "colab-badge.svg" in badge
-    assert "colab.research.google.com" in badge
+    match = re.search(r"\[[^\]]+\]\(([^)]+)\)", badge)
+    assert match is not None
+    parsed = urlparse(match.group(1))
+    assert parsed.hostname == "colab.research.google.com"
 
 
 def test_kms_attestation_and_slsa(tmp_path: Path) -> None:

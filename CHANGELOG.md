@@ -16,7 +16,15 @@
   - Added `xlaxiom compile` and `xlaxiom receipt verify` CLI commands plus `IncrementalReceiptCache` and `compile_workload_with_receipt`.
   - Added `scripts/verify_falsifiers.sh` (8 fail-closed gates including Miri UB checks, `wasm32-unknown-unknown` / Linux cross-target parity, static zero-stub/`// SAFETY:` audit, and `scripts/pre_push_secret_scan.py`).
   - Added hardened `.github/workflows/ci.yml`, `release.yml`, `publish.yml`, multi-stage `Dockerfile`, `cloudbuild.yaml`, `.pre-commit-hooks.yaml`, and `SECURITY.md`.
+- **Redesigned Offline HTML Dashboards (`xlaxiom.ui`)**: light/dark theme toggle (`prefers-color-scheme`), status-graded KPI cards, inline-SVG error-percentile chart with automatic log/linear scaling, per-layer SNR/cosine drift heatmap strip, sortable/searchable/filterable layer table, one-click reproduction script copy, print CSS, and full HTML escaping. Sample reports rendered to `docs/assets/report-sample-*.html` via `scripts/render_report_samples.py`.
+- **Modular Tiered CLI (`xlaxiom.commands.{core,advanced,cloud}`)**: split parser registration out of `cli.py` into Core, Advanced, and Cloud & Hardware command tiers with grouped `--help` output and `docs/cli.md` reference while preserving 100% backwards compatibility.
+- **Static Landing Page & GitHub Pages Workflow (`docs/site/`, `.github/workflows/pages.yml`)**: single-file offline-safe landing page built from real experiment JSONs via `scripts/build_site.py`.
+- **Architecture Documentation & Hero Visuals**: Mermaid architecture, pytest interception sequence, and evidence lifecycle diagrams in `docs/architecture/overview.md`; theme-aware `docs/assets/hero-flow.svg` and animated `docs/assets/terminal-demo.svg`; streamlined `README.md` positioning around `pytest --xlaxiom-rich-asserts`.
 - **Revision pinning for HuggingFace reference models (`xlaxiom.huggingface_topk`)**: new optional `revision` parameter pins tokenizer and model weights to an exact commit SHA or tag. For reproducible parity audits, callers should pin a revision; the default (`None`) preserves tracking the mutable `main` branch.
+
+### Removed
+
+- Deleted the orphaned `src/cache/incrementalGraphCache.ts` (an unreferenced TypeScript file with no build tooling in this Python repository).
 
 ### Fixed
 
