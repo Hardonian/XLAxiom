@@ -76,3 +76,10 @@ v1 JSON-schema documents are in [`schemas/`](schemas/).
 
 The package version has a single source of truth: `src/xlaxiom/_version.py` (read dynamically by Hatchling). Tags, PyPI releases, and CHANGELOG headings follow it. Historical commits titled `v0.2.0` (`1951ae9`, `07a2c98`) referred to an internal compiler-cache sub-feature, not the package version.
 
+## Hybrid Rust/Python Release Gates (v3.3.0+)
+
+Before tagging a release:
+1. Run `./scripts/verify_falsifiers.sh` (all 8 gates green, zero warnings, Miri clean, zero secrets).
+2. Run `cargo test --doc --workspace --all-features --locked`.
+3. Ensure `Cargo.toml` (`[workspace.package]`), `Cargo.lock`, `src/xlaxiom/_version.py`, `uv.lock`, `CITATION.cff`, and `CHANGELOG.md` agree on the release version.
+4. Build and validate with `uv build --out-dir .release-dist`, `uv run twine check .release-dist/*`, and `uv run python scripts/verify_distribution.py --dist-dir .release-dist --tag v<version>`.

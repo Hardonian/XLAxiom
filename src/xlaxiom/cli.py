@@ -66,10 +66,12 @@ from .hardware import (
     select_variant,
 )
 from .hf import audit_checkpoint_parity
+from .interop import COMPILE_SCHEMA_VERSION, compile_workload_with_receipt
 from .quantization import (
     audit_checkpoint_quantization,
     audit_quantization_risk,
 )
+from .receipts import ReceiptVerificationError, verify_receipt_json
 from .safetensors_io import read_checkpoint
 from .ui import generate_checkpoint_html, generate_visualizer_html
 
@@ -1775,6 +1777,107 @@ def command_kms_verify(args: argparse.Namespace) -> int:
     return 0 if valid else 1
 
 
+def _parse_hmac_key_hex(raw_hex: str | None) -> bytes | None:
+    if raw_hex is None:
+        return None
+    if not raw_hex or any(ch.isspace() for ch in raw_hex):
+        raise ValueError("HMAC key hex must be a non-empty hexadecimal string without whitespace")
+    key = bytes.fromhex(raw_hex)
+    if not key:
+        raise ValueError("HMAC key hex must not be empty")
+    return key
+
+
+def command_receipt_verify(args: argparse.Namespace) -> int:
+    try:
+        hmac_key = _parse_hmac_key_hex(args.hmac_key_hex)
+    except ValueError as exc:
+        _emit(
+            {
+                "status": "rejected",
+                "error_code": "invalid_hmac_key_hex",
+                "error": str(exc),
+            }
+        )
+        return 2
+
+    try:
+        raw = Path(args.receipt).read_bytes()
+    except OSError as exc:
+        _emit(
+            {
+                "status": "rejected",
+                "error_code": "io_error",
+                "error": str(exc),
+            }
+        )
+        return 2
+
+    try:
+        receipt = verify_receipt_json(
+            raw,
+            strict_canonical=not args.non_strict,
+            hmac_key=hmac_key,
+            require_hmac=(hmac_key is not None),
+        )
+    except ReceiptVerificationError as exc:
+        _emit(
+            {
+                "status": "rejected",
+                "error_code": exc.code,
+                "error": str(exc),
+            }
+        )
+        return 2
+
+    _emit(
+        {
+            "status": "verified",
+            "schema_version": receipt.schema_version,
+            "pass_count": receipt.pass_count,
+            "receipt_sha256": receipt.receipt_sha256,
+            "merkle_root": receipt.merkle_root,
+            "source_ir_sha256": receipt.source_ir_sha256,
+            "target_ir_sha256": receipt.target_ir_sha256,
+        }
+    )
+    return 0
+
+
+def command_compile(args: argparse.Namespace) -> int:
+    artifact = _load(args.case)
+    try:
+        hmac_key = _parse_hmac_key_hex(args.hmac_key_hex)
+    except ValueError as exc:
+        raise SystemExit(f"invalid --hmac-key-hex: {exc}") from exc
+
+    compiled = compile_workload_with_receipt(
+        artifact.workload,
+        cache_dir=args.cache_dir,
+        hmac_key=hmac_key,
+    )
+    summary: dict[str, Any] = {
+        "workload_sha256": compiled.workload_sha256,
+        "cache_key": compiled.cache_key,
+        "cache_hit": compiled.cache_hit,
+        "engine": compiled.engine,
+        "receipt_sha256": compiled.receipt.receipt_sha256,
+        "cost_before": compiled.cost_before.to_json_value(),
+        "cost_after": compiled.cost_after.to_json_value(),
+    }
+    if args.output:
+        report: dict[str, Any] = {
+            "schema_version": COMPILE_SCHEMA_VERSION,
+            **summary,
+            "source_mlir": compiled.source_mlir,
+            "optimized_mlir": compiled.optimized_mlir,
+            "receipt": compiled.receipt.to_json_value(),
+        }
+        save_json(args.output, report)
+    _emit(summary)
+    return 0
+
+
 def _tiered_epilog(
     root: argparse.ArgumentParser,
     commands: argparse._SubParsersAction[argparse.ArgumentParser],
@@ -1811,11 +1914,15 @@ def parser() -> argparse.ArgumentParser:
     core.register(commands)
     advanced.register(commands)
     cloud.register(commands)
-    root.epilog = _tiered_epilog(root, commands, (
-        ("Core", core.COMMANDS),
-        ("Advanced", advanced.COMMANDS),
-        ("Cloud & Hardware", cloud.COMMANDS),
-    ))
+    root.epilog = _tiered_epilog(
+        root,
+        commands,
+        (
+            ("Core", core.COMMANDS),
+            ("Advanced", advanced.COMMANDS),
+            ("Cloud & Hardware", cloud.COMMANDS),
+        ),
+    )
     return root
 
 

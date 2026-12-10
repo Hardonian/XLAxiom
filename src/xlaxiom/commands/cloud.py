@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import argparse
 
-COMMANDS: tuple[str, ...] = ('gpu', 'colab', 'cloud', 'xla', 'bigquery', 'kms')
+COMMANDS: tuple[str, ...] = ("gpu", "colab", "cloud", "xla", "bigquery", "kms")
 
 
 def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:

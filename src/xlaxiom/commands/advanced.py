@@ -29,6 +29,8 @@ COMMANDS: tuple[str, ...] = (
     "matrix",
     "bundle",
     "corpus",
+    "receipt",
+    "compile",
 )
 
 
@@ -47,6 +49,7 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         command_bundle_validate,
         command_cache,
         command_campaign,
+        command_compile,
         command_corpus_build,
         command_corpus_metamorphic,
         command_corpus_validate,
@@ -69,6 +72,7 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         command_property_run,
         command_property_sharpness,
         command_readiness,
+        command_receipt_verify,
         command_relation_create,
         command_relation_minimize,
         command_relation_report,
@@ -453,3 +457,40 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     )
     corpus_metamorphic.add_argument("--output")
     corpus_metamorphic.set_defaults(func=command_corpus_metamorphic)
+
+    receipt_parser = commands.add_parser(
+        "receipt", help="verify proof-carrying xlaxiom.receipt.v1 compilation receipts"
+    )
+    receipt_commands = receipt_parser.add_subparsers(dest="receipt_command", required=True)
+    receipt_verify = receipt_commands.add_parser(
+        "verify", help="cryptographically verify a serialized compilation receipt"
+    )
+    receipt_verify.add_argument("--receipt", required=True, help="path to receipt JSON file")
+    receipt_verify.add_argument(
+        "--hmac-key-hex",
+        default=None,
+        help="optional hex-encoded HMAC-SHA256 key; requires and verifies hmac_sha256_tag",
+    )
+    receipt_verify.add_argument(
+        "--non-strict",
+        action="store_true",
+        help="allow non-canonical JSON whitespace or key order while keeping strict checks",
+    )
+    receipt_verify.set_defaults(func=command_receipt_verify)
+
+    compile_parser = commands.add_parser(
+        "compile", help="compile a declarative case with proof-carrying receipt and cache"
+    )
+    compile_parser.add_argument("--case", required=True, help="case artifact JSON path")
+    compile_parser.add_argument(
+        "--cache-dir", default=None, help="optional incremental receipt cache directory"
+    )
+    compile_parser.add_argument(
+        "--hmac-key-hex",
+        default=None,
+        help="optional hex-encoded HMAC-SHA256 key to seal and verify the receipt",
+    )
+    compile_parser.add_argument(
+        "--output", default=None, help="optional JSON compilation report path"
+    )
+    compile_parser.set_defaults(func=command_compile)

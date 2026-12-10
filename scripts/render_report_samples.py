@@ -23,9 +23,7 @@ def main() -> None:
     cand = ref + rng.normal(0.0, 2e-4, size=ref.shape).astype(np.float32)
     cand[0, :4] += np.array([1.5e-2, -2.1e-2, 8.0e-3, -1.2e-2], dtype=np.float32)
     diff = compute_numerical_diff(cand, ref, rtol=1e-4, atol=1e-5)
-    vis_html = generate_visualizer_html(
-        diff, title="XLAxiom Sample — Attention Output Tensor Diff"
-    )
+    vis_html = generate_visualizer_html(diff, title="XLAxiom Sample — Attention Output Tensor Diff")
     (ASSETS / "report-sample-visualizer.html").write_text(vis_html, encoding="utf-8")
 
     # 2. Multi-layer checkpoint parity dashboard sample

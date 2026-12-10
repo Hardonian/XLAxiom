@@ -76,15 +76,19 @@ See a [sample checkpoint diff report](docs/assets/report-sample-checkpoint.html)
 ```python
 import xlaxiom as xl
 
-xl.assert_close(actual, reference, rtol=1e-4, atol=1e-5)    # rich diagnostics on failure
-xl.assert_ulp_close(actual, reference, max_ulp=2.0)         # bit-level ULP distance
-xl.check_golden("model_golden.npz", output, max_ulp=4.0)    # record once, verify forever
+xl.assert_close(actual, reference, rtol=1e-4, atol=1e-5)  # rich diagnostics on failure
+xl.assert_ulp_close(actual, reference, max_ulp=2.0)  # bit-level ULP distance
+xl.check_golden("model_golden.npz", output, max_ulp=4.0)  # record once, verify forever
 
 print(xl.audit_checkpoint_parity("base.safetensors", "quantized.safetensors").format_summary())
 print(xl.lint_checkpoint("model.safetensors").format_summary())
-print(xl.audit_checkpoint_quantization("model.safetensors", target_dtype="fp8_e4m3").format_summary())
+print(
+    xl.audit_checkpoint_quantization("model.safetensors", target_dtype="fp8_e4m3").format_summary()
+)
 
-res = xl.fuzz_kernel(my_kernel, reference_fn, shape_spec=((1, 8), (16, 128), [32, 64]), dtypes=["float32"])
+res = xl.fuzz_kernel(
+    my_kernel, reference_fn, shape_spec=((1, 8), (16, 128), [32, 64]), dtypes=["float32"]
+)
 print(xl.audit_layer_parity(model_eager, model_compiled, sample_input).format_table())
 
 gate = xl.evaluate_ci_gate([("model_output", xl.diff(candidate, baseline))], min_snr_db=30.0)
@@ -149,6 +153,7 @@ uv run xlaxiom bundle validate --bundle results/control.zip
 | Test known relations | `property list`, `property run`, `property campaign`, `relation` |
 | Accelerators & Cloud TPU | `gpu doctor`, `gpu validate`, `cloud tpu-run`, `cloud tpu-status` |
 | Parity & quantization | `diff`, `lint-checkpoint`, `quant-audit` |
+| Hybrid compiler & receipts | `compile`, `receipt verify` |
 
 Run `xlaxiom <command> --help` or see the [CLI reference](docs/cli.md).
 
@@ -164,9 +169,12 @@ uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy src
+cargo test --workspace --all-features --locked
+cargo test --doc --workspace --all-features --locked
+./scripts/verify_falsifiers.sh
 uv build --out-dir .release-dist
 uv run twine check .release-dist/*
-uv run python scripts/verify_distribution.py --dist-dir .release-dist
+uv run python scripts/verify_distribution.py --dist-dir .release-dist --tag v3.3.0
 ```
 
 The [release policy](docs/release.md) defines quality gates, versioning, and the Trusted Publishing boundary. The [roadmap](docs/roadmap.md) distinguishes implemented capability from physical-hardware evidence.

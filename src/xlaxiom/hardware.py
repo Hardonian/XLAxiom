@@ -321,8 +321,20 @@ def _cuda_runtime_names() -> list[str]:
     import ctypes
     import glob
 
+    from .gpu_validation import gpu_environment_dir
+
     patterns = [
-        "/home/scott/.cache/xlaxiom-gpu/*/lib/python3.12/site-packages/nvidia/cuda_runtime/lib/libcudart.so*",
+        os.path.join(
+            gpu_environment_dir(),
+            "*",
+            "lib",
+            "python*",
+            "site-packages",
+            "nvidia",
+            "cuda_runtime",
+            "lib",
+            "libcudart.so*",
+        ),
         "/usr/local/cuda/lib64/libcudart.so*",
         "/usr/local/cuda-*/lib64/libcudart.so*",
     ]

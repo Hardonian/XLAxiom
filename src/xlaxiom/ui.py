@@ -228,13 +228,13 @@ def _page(title: str, subtitle: str, badge: tuple[str, str], body: str) -> str:
     """Wrap body markup in a complete, self-contained HTML document."""
     status_cls, status_text = badge
     return (
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
+        '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<meta name="color-scheme" content="light dark">\n'
         f"<title>{_esc(title)}</title>\n<style>{_CSS}</style>\n</head>\n"
         '<body class="xla-report" style="margin:0">\n'
         '<main class="xla-wrap">\n<header class="xla-head">\n<div>\n'
-        f"<h1>{_esc(title)}</h1>\n<div class=\"xla-sub\">{subtitle}</div>\n</div>\n"
+        f'<h1>{_esc(title)}</h1>\n<div class="xla-sub">{subtitle}</div>\n</div>\n'
         '<div class="xla-actions">'
         f'<span class="xla-badge s-{status_cls}" role="status">{_esc(status_text)}</span>'
         '<button type="button" class="xla-btn" data-act="theme" aria-pressed="false" '
@@ -275,8 +275,11 @@ def _percentile_svg(diff_obj: NumericalDiff) -> str:
     w, h, left, right, top, bottom = 560, 240, 64, 16, 20, 40
     pw, ph = w - left - right, h - top - bottom
     use_log = bool(finite) and (max(finite) / min(finite) > 100.0 or len(finite) < len(pts))
-    use_log = use_log and len(finite) >= 1 and max(finite) / min(finite) > 1.0 or (
-        bool(finite) and max(finite) / min(finite) > 100.0
+    use_log = (
+        use_log
+        and len(finite) >= 1
+        and max(finite) / min(finite) > 1.0
+        or (bool(finite) and max(finite) / min(finite) > 100.0)
     )
     parts: list[str] = []
     if not finite:
@@ -366,15 +369,17 @@ def generate_visualizer_html(
     """
     status = "pass" if diff_obj.is_close else "fail"
     status_text = "PASSED" if diff_obj.is_close else "DISCREPANCY DETECTED"
-    snr_str = "∞ (exact)" if math.isinf(diff_obj.snr_db) and diff_obj.snr_db > 0 else _fmt_snr(
-        diff_obj.snr_db
+    snr_str = (
+        "∞ (exact)"
+        if math.isinf(diff_obj.snr_db) and diff_obj.snr_db > 0
+        else _fmt_snr(diff_obj.snr_db)
     )
-    mism_status = "pass" if diff_obj.mismatched_elements == 0 else (
-        "warn" if diff_obj.mismatch_percentage < 1.0 else "fail"
+    mism_status = (
+        "pass"
+        if diff_obj.mismatched_elements == 0
+        else ("warn" if diff_obj.mismatch_percentage < 1.0 else "fail")
     )
-    hazards = (
-        diff_obj.nan_mismatches + diff_obj.inf_mismatches + diff_obj.sign_flips
-    )
+    hazards = diff_obj.nan_mismatches + diff_obj.inf_mismatches + diff_obj.sign_flips
     cards = "".join(
         [
             _card("Max Absolute Error", _fmt_sci(diff_obj.max_absolute_error, 3), status),
@@ -386,7 +391,8 @@ def generate_visualizer_html(
             ),
             _card(
                 "Cosine similarity",
-                "NaN" if math.isnan(diff_obj.cosine_similarity)
+                "NaN"
+                if math.isnan(diff_obj.cosine_similarity)
                 else f"{diff_obj.cosine_similarity:.6f}",
                 _cos_status(diff_obj.cosine_similarity),
             ),
@@ -534,8 +540,14 @@ def generate_checkpoint_html(
             )
 
     cols = [
-        ("Layer", "str"), ("Status", "str"), ("Shape", "num"), ("Dtype", "str"),
-        ("Max abs", "num"), ("Max rel", "num"), ("SNR", "num"), ("Cosine", "num"),
+        ("Layer", "str"),
+        ("Status", "str"),
+        ("Shape", "num"),
+        ("Dtype", "str"),
+        ("Max abs", "num"),
+        ("Max rel", "num"),
+        ("SNR", "num"),
+        ("Cosine", "num"),
         ("Diagnosis", "str"),
     ]
     head = "".join(
@@ -563,7 +575,7 @@ def generate_checkpoint_html(
         f"Matched ({matched})</button>"
         '<span class="xla-sub" data-count aria-live="polite"></span></div>'
         '<div class="xla-table-wrap"><table class="xla-t">'
-        f"<caption class=\"xla-sub\" style=\"text-align:left;padding:6px 10px\">Per-weight parity "
+        f'<caption class="xla-sub" style="text-align:left;padding:6px 10px">Per-weight parity '
         f"metrics; click a column header to sort.</caption><thead><tr>{head}</tr></thead>"
         f"<tbody data-rows>{rows_html}</tbody></table></div>"
     )

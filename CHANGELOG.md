@@ -6,6 +6,16 @@
 
 ### Added
 
+- **5-Crate Zero-Dependency Rust Verification Workspace (`crates/`)**:
+  - `xlaxiom-core`: `#![no_std]`, `#![forbid(unsafe_code)]` SHA-256, HMAC-SHA256, constant-time compare, bit-exact ULP distance, `SplitMix64`, and checked tensor shapes/dtypes.
+  - `xlaxiom-ir`: Typed StableHLO + OpenXLA Shardy IR (`parse_mlir` / `emit_mlir`), IEEE-754 safe passes, Shardy SPMD collective propagation, static FLOP/SRAM/ICI cost estimator (`estimate_module_cost`), and `xlaxiom-diff-fuzz` 12,000-iteration differential fuzzer.
+  - `xlaxiom-receipt`: Canonical `xlaxiom.receipt.v1` JSON parser/verifier, RFC 6962 Merkle inclusion proofs, 10-vector tamper-detection suite, and `xlaxiom-receipt-verify`.
+  - `xlaxiom-pjrt-abi`: Fail-closed `#![no_std]` PJRT C-ABI plugin (`#![deny(unsafe_op_in_unsafe_fn)]`), Miri-verified zero-heap `SramArena`, unwind firewall, and `xlaxiom-compile` CLI binary.
+  - `xlaxiom-bench`: Deterministic latency and SRAM high-water-mark benchmark suite + `xlaxiom-bench-gate` against `benchmarks/baseline.json`.
+- **Python <-> Rust Compiler & Receipt Interop (`xlaxiom.interop`, `xlaxiom.receipts`, CLI)**:
+  - Added `xlaxiom compile` and `xlaxiom receipt verify` CLI commands plus `IncrementalReceiptCache` and `compile_workload_with_receipt`.
+  - Added `scripts/verify_falsifiers.sh` (8 fail-closed gates including Miri UB checks, `wasm32-unknown-unknown` / Linux cross-target parity, static zero-stub/`// SAFETY:` audit, and `scripts/pre_push_secret_scan.py`).
+  - Added hardened `.github/workflows/ci.yml`, `release.yml`, `publish.yml`, multi-stage `Dockerfile`, `cloudbuild.yaml`, `.pre-commit-hooks.yaml`, and `SECURITY.md`.
 - **Redesigned Offline HTML Dashboards (`xlaxiom.ui`)**: light/dark theme toggle (`prefers-color-scheme`), status-graded KPI cards, inline-SVG error-percentile chart with automatic log/linear scaling, per-layer SNR/cosine drift heatmap strip, sortable/searchable/filterable layer table, one-click reproduction script copy, print CSS, and full HTML escaping. Sample reports rendered to `docs/assets/report-sample-*.html` via `scripts/render_report_samples.py`.
 - **Modular Tiered CLI (`xlaxiom.commands.{core,advanced,cloud}`)**: split parser registration out of `cli.py` into Core, Advanced, and Cloud & Hardware command tiers with grouped `--help` output and `docs/cli.md` reference while preserving 100% backwards compatibility.
 - **Static Landing Page & GitHub Pages Workflow (`docs/site/`, `.github/workflows/pages.yml`)**: single-file offline-safe landing page built from real experiment JSONs via `scripts/build_site.py`.
@@ -18,7 +28,7 @@
 
 ### Fixed
 
-- **Static-analysis debt sweep**: `mypy src` now reports 0 errors (honest `jax._src.core` type narrowing in `trace_jax` instead of string-name checks); bandit MEDIUM findings cleared — serving endpoints are validated as absolute http(s) URLs before any request is issued, and the JAX nightly index fetch asserts its trusted `https://storage.googleapis.com` constant (CWE-22 / CWE-494 root causes addressed, no config weakening).
+- **Static-analysis debt sweep & precision probe hardening**: `mypy src` reports 0 errors; bandit MEDIUM findings cleared for serving endpoint validation and trusted JAX nightly index origin; `model.py` uses safe `np.ones` + `np.errstate(all="ignore")` so test suites execute with zero runtime warnings.
 
 ## 3.2.0 - 2026-11-01
 

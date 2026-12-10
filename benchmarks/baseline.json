@@ -1,0 +1,59 @@
+{
+  "schema_version": "xlaxiom.bench.v1",
+  "backend": "xlaxiom-rust-cpu",
+  "measurements": 15,
+  "workloads": [
+    {
+      "name": "core.sha256_ulp_64k",
+      "schema_version": "xlaxiom.bench.v1",
+      "backend": "xlaxiom-rust-cpu",
+      "workload_sha256": "33067aad08bfb0acafab8f3a87e7d572d4073e60dbac6e7cf6ad15b464290f9b",
+      "measurements": 15,
+      "median_ms": 54.125300,
+      "p95_ms": 61.612600,
+      "ops_per_sec": 3695.129634,
+      "peak_sram_bytes": 0,
+      "sram_budget_bytes": 0,
+      "heap_allocations_in_sram_path": 0
+    },
+    {
+      "name": "ir.stablehlo_shardy_4pass_compile",
+      "schema_version": "xlaxiom.bench.v1",
+      "backend": "xlaxiom-rust-cpu",
+      "workload_sha256": "29785e8feb548cb767a1ce97b6e94ac89b28a86b50edb22561187f651a015017",
+      "measurements": 15,
+      "median_ms": 7.099600,
+      "p95_ms": 8.594500,
+      "ops_per_sec": 8451.180348,
+      "peak_sram_bytes": 0,
+      "sram_budget_bytes": 0,
+      "heap_allocations_in_sram_path": 0
+    },
+    {
+      "name": "receipt.merkle_prove_verify",
+      "schema_version": "xlaxiom.bench.v1",
+      "backend": "xlaxiom-rust-cpu",
+      "workload_sha256": "2a6f8dbf583a4df1c84e1ee00ca3152f717cb3c7522e0cc7be19a6f9f188ac02",
+      "measurements": 15,
+      "median_ms": 39.834200,
+      "p95_ms": 40.710300,
+      "ops_per_sec": 1255.202816,
+      "peak_sram_bytes": 0,
+      "sram_budget_bytes": 0,
+      "heap_allocations_in_sram_path": 0
+    },
+    {
+      "name": "pjrt_abi.sram_compile_execute",
+      "schema_version": "xlaxiom.bench.v1",
+      "backend": "xlaxiom-rust-cpu",
+      "workload_sha256": "a30efbca3b25471609b73b1b118ed69ebcf5a3792efe874932c25fe16f21dd27",
+      "measurements": 15,
+      "median_ms": 23.030800,
+      "p95_ms": 24.213000,
+      "ops_per_sec": 3473.609254,
+      "peak_sram_bytes": 736,
+      "sram_budget_bytes": 32768,
+      "heap_allocations_in_sram_path": 0
+    }
+  ]
+}

@@ -6,7 +6,7 @@ help output; every command keeps the same name, arguments, defaults and handler.
 | Tier | Commands | Registration module |
 | --- | --- | --- |
 | Core | doctor, trace, triage, generate, run, diff, lint-checkpoint, quant-audit, ci-gate, snapshot, checkpoint-audit, compare, outcomes, minimize, reproduce, report, benchmark, hlo | `xlaxiom/commands/core.py` |
-| Advanced | bisect, attest, environment, runtime, cache, stability, readiness, efficiency, historical, historical-study, historical-matrix, gradient, gradient-campaign, gradient-compare, campaign, property, relation, matrix, bundle, corpus | `xlaxiom/commands/advanced.py` |
+| Advanced | bisect, attest, environment, runtime, cache, stability, readiness, efficiency, historical, historical-study, historical-matrix, gradient, gradient-campaign, gradient-compare, campaign, property, relation, matrix, bundle, corpus, receipt, compile | `xlaxiom/commands/advanced.py` |
 | Cloud & Hardware | gpu, colab, cloud, xla, bigquery, kms | `xlaxiom/commands/cloud.py` |
 
 ## Layout

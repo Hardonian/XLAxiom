@@ -1,0 +1,23 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/xlaxiom-core",
+  "crates/xlaxiom-ir",
+  "crates/xlaxiom-receipt",
+  "crates/xlaxiom-pjrt-abi",
+  "crates/xlaxiom-bench",
+]
+
+[workspace.package]
+version = "3.3.0"
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.80"
+repository = "https://github.com/Hardonian/XLAxiom"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }

@@ -164,3 +164,19 @@ Key completion artifacts:
 | **121** | **Multi-Tensor & JUnit XML CI Gate** | `xlaxiom.cli` (`ci-gate`, `snapshot`) | **Implemented** | Multi-tensor `.npz` and directory evaluations for CI gate with JUnit XML output generation for GitHub Actions and GitLab CI test UIs. |
 | **122** | **Full Multi-Platform CI Matrix** | `.github/workflows/ci.yml` | **Implemented** | Automated Windows CI runner (`windows-latest`), PyTorch FX integration testing, and packaging smoke verification across operating systems. |
 
+---
+
+## v3.3.0 Hybrid Rust/Python Compiler, Proof-Carrying Receipts & Edge ABI Roadmap
+
+| Priority | Capability | Component | Status | Description |
+|---|---|---|---|---|
+| **123** | **Zero-Dependency `#![no_std]` Core** | `crates/xlaxiom-core` | **Implemented** | `#![forbid(unsafe_code)]` SHA-256, HMAC-SHA256, ULP distance, `DType`, checked `Shape`, and `SplitMix64` PRNG. |
+| **124** | **StableHLO + Shardy IR & Diff Fuzzer** | `crates/xlaxiom-ir` | **Implemented** | Typed StableHLO/Shardy parser/emitter, IEEE-754 safe optimization passes, SPMD interpreter, and 12,000-iteration `xlaxiom-diff-fuzz`. |
+| **125** | **Proof-Carrying Compilation Receipts** | `crates/xlaxiom-receipt` & `xlaxiom.receipts` | **Implemented** | Canonical `xlaxiom.receipt.v1` serialization, RFC 6962 Merkle proofs, 10-vector tamper suite, and `xlaxiom receipt verify`. |
+| **126** | **Miri-Verified `#![no_std]` PJRT C-ABI** | `crates/xlaxiom-pjrt-abi` | **Implemented** | Fail-closed PJRT C-ABI entrypoints, unwind firewall, raw-pointer validators with `// SAFETY:` proofs, and zero-heap `SramArena`. |
+| **127** | **Deterministic Regression Benchmarks** | `crates/xlaxiom-bench` | **Implemented** | Deterministic timing and SRAM footprint gate validating against `benchmarks/baseline.json`. |
+| **128** | **IR Cost Model & Incremental Cache** | `xlaxiom-ir::cost` & `xlaxiom.interop` | **Implemented** | Static FLOP, peak-live-memory, and Shardy ICI communication estimator paired with `xlaxiom-compile` and `IncrementalReceiptCache`. |
+| **129** | **CLI & HuggingFace Revision Pinning** | `xlaxiom.cli` & `huggingface_topk` | **Implemented** | Added `xlaxiom compile`, `xlaxiom receipt verify`, optional `revision` pinning, and warning-free dtype inference in `model.py`. |
+| **130** | **Fail-Closed 8-Gate Falsifier & Security CI** | `scripts/verify_falsifiers.sh` & `.github/workflows/` | **Implemented** | Unified fmt, clippy `-D warnings`, Miri/cross-target checks, pytest, static zero-stub/`// SAFETY:` audit, and `pre_push_secret_scan.py`. |
+| **131** | **Container & Supply-Chain Hardening** | `Dockerfile` & `SECURITY.md` | **Implemented** | Multi-stage non-root container build, `cloudbuild.yaml`, `.pre-commit-hooks.yaml`, and vulnerability disclosure policy. |
+

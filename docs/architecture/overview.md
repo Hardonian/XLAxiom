@@ -26,6 +26,7 @@ flowchart LR
     Torch["fx & nn_parity"]
     HF["hf & safetensors_io"]
     HLO["stablehlo, stablehlo_interpreter & xla_passes"]
+    Rust["interop & receipts (crates/xlaxiom-*)"]
     Cloud["cuda, hardware & cloud/{tpu,vertex,xpk,storage}"]
   end
 
@@ -100,6 +101,15 @@ result = execute_array_api(workload, compatible_namespace, backend="my-array-bac
 | :--- | :--- | :--- |
 | **Core** | `assertions.py`, `ulp.py`, `comparison.py`, `drift.py`, `lint.py`, `quantization.py` | Bit-exact ULP distance, SNR/cosine metrics, checkpoint sanity linting, FP8/INT4 risk profiling |
 | **Differential & Metamorphic** | `model.py`, `operations.py`, `generation.py`, `metamorphic.py`, `fuzzing.py`, `minimization.py`, `bisect.py` | Deterministic graph workloads, curated metamorphic corpus, delta minimization, pass/commit bisection |
-| **Adapters** | `execution.py`, `hf.py`, `safetensors_io.py`, `flax.py`, `fx.py`, `stablehlo.py`, `xla_passes.py`, `cloud/` | NumPy/JAX/PyTorch/HuggingFace/StableHLO/GCP execution and checkpoint I/O |
-| **Evidence** | `storage.py`, `bundle.py`, `attestation.py`, `kms.py`, `ledger.py`, `reporting.py`, `bigquery.py` | Canonical SHA-256 artifacts, portable handoff bundles, optional cryptographic signing |
+| **Adapters** | `execution.py`, `hf.py`, `safetensors_io.py`, `flax.py`, `fx.py`, `stablehlo.py`, `xla_passes.py`, `interop.py`, `cloud/` | NumPy/JAX/PyTorch/HuggingFace/StableHLO/Rust-compiler/GCP execution and checkpoint I/O |
+| **Evidence** | `storage.py`, `bundle.py`, `receipts.py`, `attestation.py`, `kms.py`, `ledger.py`, `reporting.py`, `bigquery.py` | Canonical SHA-256 artifacts, proof-carrying receipts, portable handoff bundles, optional cryptographic signing |
 | **Surfaces** | `cli.py`, `commands/{core,advanced,cloud}.py`, `pytest_plugin.py`, `patch_testing.py`, `ui.py` | Tiered CLI, zero-code pytest interception, standalone offline HTML dashboards |
+
+## Hybrid Rust Compiler & Verification Architecture (v3.3.0+)
+
+- **`crates/xlaxiom-core`**: Zero-dependency `#![no_std]`, `#![forbid(unsafe_code)]` SHA-256, ULP distance, `DType`, and checked `Shape`.
+- **`crates/xlaxiom-ir`**: Typed StableHLO + OpenXLA Shardy IR parser/emitter, IEEE-754 safe simplification, SPMD collective propagation, static FLOP/memory/ICI cost estimation, and `xlaxiom-diff-fuzz`.
+- **`crates/xlaxiom-receipt`**: Canonical `xlaxiom.receipt.v1` proof-carrying receipts, RFC 6962 Merkle proofs, and tamper verification (`xlaxiom-receipt-verify`).
+- **`crates/xlaxiom-pjrt-abi`**: Fail-closed `#![no_std]` PJRT C-ABI plugin, zero-heap `SramArena`, and `xlaxiom-compile`.
+- **`crates/xlaxiom-bench`**: Deterministic latency and SRAM high-water-mark benchmark regression suite (`benchmarks/baseline.json`).
+- **`xlaxiom.interop` & `xlaxiom.receipts`**: Python bridges (`xlaxiom compile`, `xlaxiom receipt verify`, `IncrementalReceiptCache`).

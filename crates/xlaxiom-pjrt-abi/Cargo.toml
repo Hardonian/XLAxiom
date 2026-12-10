@@ -1,0 +1,25 @@
+[package]
+name = "xlaxiom-pjrt-abi"
+description = "Safe PJRT-compatible C ABI plugin and zero-heap SRAM arena for XLAxiom."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "xlaxiom-compile"
+required-features = ["std"]
+
+[features]
+default = ["std"]
+std = ["xlaxiom-core/std", "dep:xlaxiom-ir", "dep:xlaxiom-receipt"]
+
+# Zero third-party dependencies: core + alloc (+ optional std / workspace IR+receipt) only.
+[dependencies]
+xlaxiom-core = { path = "../xlaxiom-core", default-features = false }
+xlaxiom-ir = { path = "../xlaxiom-ir", optional = true }
+xlaxiom-receipt = { path = "../xlaxiom-receipt", optional = true }
+
+[lints]
+workspace = true
