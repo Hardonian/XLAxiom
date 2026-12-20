@@ -376,13 +376,13 @@ impl CompilerPass for ShardyPropagationAndCollectivePass {
                     let mut reduced_mesh_axes = Vec::new();
                     let mut out_idx = 0usize;
                     let mut used = BTreeSet::new();
-                    for d in 0..in_ty.rank() {
+                    for (d, dim) in expected_in.dim_shardings.iter_mut().enumerate() {
                         if !reduced_set.contains(&d) {
                             let ds = out_target.dim_shardings[out_idx].clone();
                             for ax in &ds.axes {
                                 used.insert(ax.clone());
                             }
-                            expected_in.dim_shardings[d] = ds;
+                            *dim = ds;
                             out_idx += 1;
                         }
                     }
@@ -498,27 +498,27 @@ impl CompilerPass for ShardyPropagationAndCollectivePass {
                         .collect();
 
                     let mut used_l = used_out.clone();
-                    for ld in 0..l_ty.rank() {
+                    for (ld, dim) in expected_l.dim_shardings.iter_mut().enumerate() {
                         if !l_special.contains(&ld) {
                             let ds = out_target.dim_shardings[out_pos].clone();
                             for ax in &ds.axes {
                                 used_out.insert(ax.clone());
                                 used_l.insert(ax.clone());
                             }
-                            expected_l.dim_shardings[ld] = ds;
+                            *dim = ds;
                             out_pos += 1;
                         }
                     }
 
                     let mut used_r = used_out.clone();
-                    for rd in 0..r_ty.rank() {
+                    for (rd, dim) in expected_r.dim_shardings.iter_mut().enumerate() {
                         if !r_special.contains(&rd) {
                             let ds = out_target.dim_shardings[out_pos].clone();
                             for ax in &ds.axes {
                                 used_out.insert(ax.clone());
                                 used_r.insert(ax.clone());
                             }
-                            expected_r.dim_shardings[rd] = ds;
+                            *dim = ds;
                             out_pos += 1;
                         }
                     }

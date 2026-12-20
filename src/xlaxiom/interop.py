@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -65,6 +66,8 @@ def _validate_lower_hex32(value: object, field: str) -> str:
             "invalid_hex_length",
             f"{field}: expected 64-character lowercase hex digest",
         )
+    if re.fullmatch(r"[0-9a-f]+", value):
+        return value
     for idx, ch in enumerate(value):
         if not ("0" <= ch <= "9" or "a" <= ch <= "f"):
             raise ReceiptVerificationError(
@@ -566,11 +569,11 @@ class IncrementalReceiptCache:
                 f"unknown JSON field {extra!r} in cached artifact",
             )
 
-        receipt_canonical = to_canonical_json(receipt_val)
+        # The enclosing canonical parser already validated the nested JSON.
+        receipt = CompilationReceipt.from_json_value(receipt_val)
         effective_require_hmac = hmac_key is not None if require_hmac is None else require_hmac
-        receipt = verify_receipt_json(
-            receipt_canonical,
-            strict_canonical=True,
+        receipt.verify(
+            expected_target_ir_sha256=hashlib.sha256(optimized_mlir.encode("utf-8")).hexdigest(),
             expected_source_ir_sha256=expected_source_ir_sha256,
             hmac_key=hmac_key,
             require_hmac=effective_require_hmac,
@@ -666,12 +669,6 @@ def compile_workload_with_receipt(
             hmac_key=hmac_key,
         )
         if cached is not None:
-            cached_target_sha = hashlib.sha256(cached.optimized_mlir.encode("utf-8")).hexdigest()
-            if cached_target_sha != cached.receipt.target_ir_sha256:
-                raise ReceiptVerificationError(
-                    "target_hash_mismatch",
-                    "cached optimized_mlir digest does not match receipt target_ir_sha256",
-                )
             return cached
 
     binary = find_xlaxiom_compile_binary()

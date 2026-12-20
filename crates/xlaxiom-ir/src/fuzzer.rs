@@ -82,6 +82,9 @@ pub struct MutationSharpnessReport {
 
 /// Runs the bounded deterministic differential fuzzer plus built-in mutation-sharpness checks.
 pub fn run_differential_fuzz(config: &FuzzConfig) -> Result<FuzzReport, IrError> {
+    if config.iterations == 0 {
+        return Err(IrError::FuzzFailure("iterations must be >= 1".into()));
+    }
     let mut rng = SplitMix64::new(config.seed);
     let mut mlir_roundtrips_verified = 0usize;
     let mut passes_verified = 0usize;
