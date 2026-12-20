@@ -292,17 +292,17 @@ pub fn eval_spmd(module: &Module, inputs: &[TensorValue]) -> Result<SpmdResult, 
                     }
                 }
                 let mut shards = Vec::with_capacity(num_devices);
-                for dev in 0..num_devices {
+                for shard in &in_v.shards[..num_devices] {
                     let s = match &op.op {
-                        OpKind::Abs { .. } => eval_unary(&in_v.shards[dev], UnaryOp::Abs)?,
-                        OpKind::Negate { .. } => eval_unary(&in_v.shards[dev], UnaryOp::Negate)?,
-                        OpKind::Sqrt { .. } => eval_unary(&in_v.shards[dev], UnaryOp::Sqrt)?,
-                        OpKind::Exponential { .. } => eval_unary(&in_v.shards[dev], UnaryOp::Exp)?,
-                        OpKind::Log { .. } => eval_unary(&in_v.shards[dev], UnaryOp::Log)?,
-                        OpKind::Sine { .. } => eval_unary(&in_v.shards[dev], UnaryOp::Sin)?,
-                        OpKind::Cosine { .. } => eval_unary(&in_v.shards[dev], UnaryOp::Cos)?,
-                        OpKind::Tanh { .. } => eval_unary(&in_v.shards[dev], UnaryOp::Tanh)?,
-                        OpKind::Convert { .. } => eval_convert(&in_v.shards[dev], op.ty.dtype)?,
+                        OpKind::Abs { .. } => eval_unary(shard, UnaryOp::Abs)?,
+                        OpKind::Negate { .. } => eval_unary(shard, UnaryOp::Negate)?,
+                        OpKind::Sqrt { .. } => eval_unary(shard, UnaryOp::Sqrt)?,
+                        OpKind::Exponential { .. } => eval_unary(shard, UnaryOp::Exp)?,
+                        OpKind::Log { .. } => eval_unary(shard, UnaryOp::Log)?,
+                        OpKind::Sine { .. } => eval_unary(shard, UnaryOp::Sin)?,
+                        OpKind::Cosine { .. } => eval_unary(shard, UnaryOp::Cos)?,
+                        OpKind::Tanh { .. } => eval_unary(shard, UnaryOp::Tanh)?,
+                        OpKind::Convert { .. } => eval_convert(shard, op.ty.dtype)?,
                         _ => unreachable!(),
                     };
                     shards.push(s);
@@ -365,9 +365,9 @@ pub fn eval_spmd(module: &Module, inputs: &[TensorValue]) -> Result<SpmdResult, 
                     .unwrap_or_else(|| TensorSharding::replicated(&mesh.name, op.ty.rank()));
                 let local_out_shape = out_s.local_shape(&op.ty.shape, mesh)?;
                 let mut shards = Vec::with_capacity(num_devices);
-                for dev in 0..num_devices {
+                for shard in &in_v.shards[..num_devices] {
                     shards.push(eval_broadcast(
-                        &in_v.shards[dev],
+                        shard,
                         &local_out_shape,
                         broadcast_dimensions,
                     )?);
@@ -396,8 +396,8 @@ pub fn eval_spmd(module: &Module, inputs: &[TensorValue]) -> Result<SpmdResult, 
                     )));
                 }
                 let mut shards = Vec::with_capacity(num_devices);
-                for dev in 0..num_devices {
-                    shards.push(eval_reshape(&in_v.shards[dev], &op.ty.shape)?);
+                for shard in &in_v.shards[..num_devices] {
+                    shards.push(eval_reshape(shard, &op.ty.shape)?);
                 }
                 SpmdValue {
                     shards,
@@ -425,8 +425,8 @@ pub fn eval_spmd(module: &Module, inputs: &[TensorValue]) -> Result<SpmdResult, 
                     unreduced_axes: in_v.sharding.unreduced_axes.clone(),
                 };
                 let mut shards = Vec::with_capacity(num_devices);
-                for dev in 0..num_devices {
-                    shards.push(eval_transpose(&in_v.shards[dev], permutation)?);
+                for shard in &in_v.shards[..num_devices] {
+                    shards.push(eval_transpose(shard, permutation)?);
                 }
                 SpmdValue {
                     shards,
@@ -460,14 +460,14 @@ pub fn eval_spmd(module: &Module, inputs: &[TensorValue]) -> Result<SpmdResult, 
                     }
                     out_dim_shardings.push(l.sharding.dim_shardings[lb].clone());
                 }
-                for ld in 0..l.sharding.dim_shardings.len() {
+                for (ld, dim) in l.sharding.dim_shardings.iter().enumerate() {
                     if !lhs_batching_dims.contains(&ld) && !lhs_contracting_dims.contains(&ld) {
-                        out_dim_shardings.push(l.sharding.dim_shardings[ld].clone());
+                        out_dim_shardings.push(dim.clone());
                     }
                 }
-                for rd in 0..r.sharding.dim_shardings.len() {
+                for (rd, dim) in r.sharding.dim_shardings.iter().enumerate() {
                     if !rhs_batching_dims.contains(&rd) && !rhs_contracting_dims.contains(&rd) {
-                        out_dim_shardings.push(r.sharding.dim_shardings[rd].clone());
+                        out_dim_shardings.push(dim.clone());
                     }
                 }
 
@@ -536,8 +536,8 @@ pub fn eval_spmd(module: &Module, inputs: &[TensorValue]) -> Result<SpmdResult, 
                     }
                 }
                 let mut shards = Vec::with_capacity(num_devices);
-                for dev in 0..num_devices {
-                    shards.push(eval_reduce(&in_v.shards[dev], dimensions, *kind)?);
+                for shard in &in_v.shards[..num_devices] {
+                    shards.push(eval_reduce(shard, dimensions, *kind)?);
                 }
                 SpmdValue {
                     shards,

@@ -631,6 +631,15 @@ fn parse_mlir_strictly_rejects_corrupted_text() {
 }
 
 #[test]
+fn differential_fuzz_rejects_empty_run() {
+    assert!(run_differential_fuzz(&FuzzConfig {
+        iterations: 0,
+        seed: 42,
+    })
+    .is_err());
+}
+
+#[test]
 fn differential_fuzz_and_mutation_sharpness_smoke() {
     let report = run_differential_fuzz(&FuzzConfig {
         iterations: 500,

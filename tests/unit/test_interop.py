@@ -161,6 +161,17 @@ def test_incremental_receipt_cache_hit_miss_and_fail_closed_tamper(
         )
 
 
+def test_cache_get_rejects_modified_optimized_mlir(tmp_path: Path) -> None:
+    artifact = compile_workload_with_receipt(_cse_dce_workload(), cache_dir=tmp_path)
+    path = tmp_path / f"{artifact.cache_key}.json"
+    raw = path.read_text(encoding="utf-8")
+    modified = raw.replace('"optimized_mlir":"', '"optimized_mlir":"changed ', 1)
+    assert modified != raw
+    path.write_text(modified, encoding="utf-8")
+    with pytest.raises(ReceiptVerificationError, match="target"):
+        IncrementalReceiptCache(tmp_path).get(artifact.cache_key)
+
+
 def test_python_fallback_when_rust_binary_unavailable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
