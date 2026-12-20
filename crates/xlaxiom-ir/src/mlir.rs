@@ -14,6 +14,9 @@ use crate::ir::{
 };
 use crate::verify::verify_module;
 
+/// Local text subset only. Unversioned legacy modules use the same profile.
+pub const STABLEHLO_VERSION: &str = "1.0.0";
+
 /// Maximum materialized byte length permitted for a single parsed MLIR constant literal (`64 MiB`).
 pub const MAX_LITERAL_BYTES: usize = 64 * 1024 * 1024;
 
@@ -941,6 +944,17 @@ impl<'a> Parser<'a> {
     fn parse_module(&mut self) -> Result<Module, IrError> {
         self.expect("module")?;
         let mod_name = self.parse_symbol()?;
+        // Check transport metadata before lowering to canonical (unversioned) IR.
+        if self.consume_if("attributes") {
+            self.expect("{")?;
+            self.expect("xlaxiom.stablehlo_version")?;
+            self.expect("=")?;
+            let version = self.parse_quoted_string()?;
+            self.expect("}")?;
+            if version != STABLEHLO_VERSION {
+                return Err(IrError::UnsupportedStablehloVersion(version));
+            }
+        }
         self.expect("{")?;
 
         let mut meshes = Vec::new();
@@ -1301,6 +1315,9 @@ impl<'a> Parser<'a> {
                 self.expect(")")?;
                 self.expect("{")?;
                 let red_res = self.parse_ssa_name()?;
+                if arg_a == arg_b || red_res == arg_a || red_res == arg_b {
+                    return Err(self.err("duplicate SSA definition in reducer"));
+                }
                 self.expect("=")?;
                 let red_op = self.parse_mnemonic()?;
                 let kind = match red_op.as_str() {

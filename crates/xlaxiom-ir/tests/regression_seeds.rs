@@ -263,7 +263,21 @@ fn seed_subnormal_f32_min_preserved() {
 
 #[test]
 fn seed_2x2_shardy_dot_general_all_reduce() {
-    let mesh = SdyMesh::new("mesh", vec![MeshAxis::new("x", 2), MeshAxis::new("y", 2)]);
+    check_dot_mesh(2, 2);
+}
+
+#[test]
+fn asymmetric_dot_meshes() {
+    check_dot_mesh(1, 4);
+    check_dot_mesh(4, 2);
+    check_dot_mesh(2, 4);
+}
+
+fn check_dot_mesh(rows: usize, cols: usize) {
+    let mesh = SdyMesh::new(
+        "mesh",
+        vec![MeshAxis::new("x", rows), MeshAxis::new("y", cols)],
+    );
     let mut b = ModuleBuilder::new("seed_2x2_dot_allreduce");
     b.add_mesh(mesh);
 
@@ -323,7 +337,7 @@ fn seed_2x2_shardy_dot_general_all_reduce() {
     let spmd_out = eval_spmd(&lowered, &inputs).unwrap();
     assert!(!spmd_out.has_unreduced_output);
     assert!(!spmd_out.has_replica_divergence);
-    assert_eq!(spmd_out.device_outputs.len(), 4);
+    assert_eq!(spmd_out.device_outputs.len(), rows * cols);
     compare_outputs(&ref_out, &spmd_out.global_outputs, 0, true).unwrap();
 
     // Negative check: mutant pass omitting SdyAllReduce MUST be caught by SPMD evaluation.
@@ -632,11 +646,10 @@ fn parse_mlir_strictly_rejects_corrupted_text() {
 
 #[test]
 fn differential_fuzz_rejects_empty_run() {
-    assert!(run_differential_fuzz(&FuzzConfig {
+    assert!(matches!(run_differential_fuzz(&FuzzConfig {
         iterations: 0,
         seed: 42,
-    })
-    .is_err());
+    }), Err(IrError::FuzzFailure(message)) if message.contains("iterations")));
 }
 
 #[test]
@@ -748,4 +761,128 @@ fn parse_mlir_rejects_oversized_splat_constants_without_oom_panic() {
         parse_mlir(just_over_limit),
         Err(IrError::MlirParseError { .. } | IrError::Core(_))
     ));
+}
+
+#[test]
+fn bounded_differential_seeds() {
+    for seed in [0, 1, 42, u64::MAX] {
+        let report = run_differential_fuzz(&FuzzConfig {
+            iterations: 64,
+            seed,
+        })
+        .unwrap();
+        assert_eq!(report.iterations_completed, 64);
+        assert_eq!(report.mlir_roundtrips_verified, 128);
+        assert_eq!(report.passes_verified, 64);
+        assert_eq!(report.spmd_executions_verified, 64);
+        assert!(report.mutation_sharpness.fast_math_caught);
+        assert!(report.mutation_sharpness.omitted_all_reduce_caught);
+    }
+}
+
+#[test]
+fn shardy_rejects_degenerate_meshes() {
+    assert!(matches!(
+        ShardyPropagationAndCollectivePass::with_iteration_limit(0),
+        Err(IrError::ZeroShardingIterations)
+    ));
+    let mut b = ModuleBuilder::new("invalid_mesh");
+    let x = b.add_input(TensorType::scalar(DType::F32), None);
+    b.add_mesh(SdyMesh::new("mesh", vec![]));
+    let mut module = b.finish(vec![x]);
+    let pass = ShardyPropagationAndCollectivePass::new();
+    assert!(matches!(pass.run(&module), Err(IrError::EmptyMesh(_))));
+    module.meshes[0].axes.push(MeshAxis::new("x", 0));
+    let meshes = std::collections::BTreeMap::from([("mesh", &module.meshes[0])]);
+    let sharding = TensorSharding::new("mesh", vec![DimSharding::closed(vec!["x".into()])]);
+    assert!(matches!(
+        xlaxiom_ir::verify_tensor_sharding(&sharding, &Shape::new(vec![4]).unwrap(), &meshes),
+        Err(IrError::InvalidMeshAxisSize { size: 0, .. })
+    ));
+    assert!(matches!(
+        pass.run(&module),
+        Err(IrError::InvalidMeshAxisSize { size: 0, .. })
+    ));
+}
+
+#[test]
+fn versioned_text_and_reducer_ssa() {
+    let mut b = ModuleBuilder::new("profile");
+    let x = b.add_input(TensorType::from_dims(vec![2], DType::F32).unwrap(), None);
+    let sum = b.add_op(
+        OpKind::Reduce {
+            input: x,
+            dimensions: vec![0],
+            kind: ReduceKind::Add,
+        },
+        TensorType::scalar(DType::F32),
+        None,
+    );
+    let canonical = emit_mlir(&b.finish(vec![sum]));
+    let tagged = canonical.replacen(
+        " {",
+        " attributes {xlaxiom.stablehlo_version = \"1.0.0\"} {",
+        1,
+    );
+    assert_eq!(emit_mlir(&parse_mlir(&tagged).unwrap()), canonical);
+    for version in ["0.9.0", "1.0.1", "2.0.0", "1.0", ""] {
+        assert!(matches!(parse_mlir(&tagged.replace("1.0.0",version)),
+            Err(IrError::UnsupportedStablehloVersion(v)) if v == version));
+    }
+    for bad in [
+        canonical.replace("%arg_b", "%arg_a"),
+        canonical.replace("%red", "%arg_a"),
+        tagged.replace("xlaxiom.stablehlo_version", "unknown"),
+    ] {
+        assert!(matches!(
+            parse_mlir(&bad),
+            Err(IrError::MlirParseError { .. })
+        ));
+    }
+}
+
+#[test]
+fn shardy_never_lowers_partial_results_or_wraps_ids() {
+    let mut b = ModuleBuilder::new("bounded");
+    b.add_mesh(SdyMesh::new("mesh", vec![MeshAxis::new("x", 2)]));
+    let ty = TensorType::from_dims(vec![4], DType::F32).unwrap();
+    let x = b.add_input(
+        ty.clone(),
+        Some(TensorSharding::new(
+            "mesh",
+            vec![DimSharding::closed(vec!["x".into()])],
+        )),
+    );
+    let y = b.add_op(OpKind::Negate { input: x }, ty, None);
+    let mut module = b.finish(vec![y]);
+    let pass = ShardyPropagationAndCollectivePass::with_iteration_limit(1).unwrap();
+    assert!(matches!(
+        pass.run(&module),
+        Err(IrError::ShardingDidNotConverge(1))
+    ));
+    module.ops[0].result = ValueId(usize::MAX);
+    module.outputs[0] = ValueId(usize::MAX);
+    assert!(matches!(
+        ShardyPropagationAndCollectivePass::new().run(&module),
+        Err(IrError::ValueIdOverflow)
+    ));
+}
+
+#[test]
+fn python_multi_output_cache_vector() {
+    use xlaxiom_core::{hex_encode, sha256};
+    let mut b = ModuleBuilder::new("xlaxiom");
+    let ty = TensorType::from_dims(vec![2], DType::F32).unwrap();
+    let x = b.add_input(ty.clone(), None);
+    let y = b.add_op(OpKind::Negate { input: x }, ty, None);
+    let source = emit_mlir(&b.finish(vec![y, x]));
+    let contract = r#"{"allow_fast_math":false,"dtype":"f32","max_ulp":0,"preserve_nan":true,"preserve_signed_zero":true,"preserve_subnormals":true}"#;
+    assert_eq!(
+        hex_encode(&sha256(source.as_bytes())),
+        "aa78d2d73d4b45d125aa3a661951f791891e1d1e5355f236193062b0436811a3"
+    );
+    assert_eq!(
+        hex_encode(&sha256(format!("{source}\n{contract}").as_bytes())),
+        "8b81c7e37a1098d56142fc2163b31e1e3807543f4c27aa67519a45953bf6f322"
+    );
 }

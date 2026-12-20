@@ -35,6 +35,9 @@ pub fn verify_module(module: &Module) -> Result<(), IrError> {
         if meshes.insert(mesh.name.as_str(), mesh).is_some() {
             return Err(IrError::DuplicateMeshName(mesh.name.clone()));
         }
+        if mesh.axes.is_empty() {
+            return Err(IrError::EmptyMesh(mesh.name.clone()));
+        }
         let mut axis_names = BTreeSet::new();
         for ax in &mesh.axes {
             if !is_valid_axis_name(&ax.name) {
@@ -120,6 +123,11 @@ pub fn verify_tensor_sharding(
         .copied()
         .ok_or_else(|| IrError::UnknownMesh(sharding.mesh_name.clone()))?;
 
+    // Also called directly, without verify_module's mesh preflight.
+    if mesh.axes.is_empty() {
+        return Err(IrError::EmptyMesh(mesh.name.clone()));
+    }
+    mesh.total_devices()?;
     if sharding.dim_shardings.len() != shape.rank() {
         return Err(IrError::ShardingRankMismatch {
             expected: shape.rank(),

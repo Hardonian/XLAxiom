@@ -1,758 +1,516 @@
 {
-  "base": "300ce88fc85ec635f4d684108a94b973f6342308",
-  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
-  "python": "3.13.9 (main, Oct 14 2025, 21:22:32) [MSC v.1944 64 bit (AMD64)]",
+  "schema_version": "xlaxiom.astra.enterprise.v1",
+  "git_base_sha": "4e32d23deb6af7b2203b8585581ec5028c60d7db",
+  "branch": "feat/astra-enterprise",
   "changed_files": [
-    "crates/xlaxiom-ir/src/fuzzer.rs",
-    "crates/xlaxiom-ir/src/interp.rs",
+    ".astra/receipt.json",
+    "benchmarks/paired_cache.py",
+    "crates/xlaxiom-ir/src/error.rs",
+    "crates/xlaxiom-ir/src/mlir.rs",
     "crates/xlaxiom-ir/src/passes.rs",
+    "crates/xlaxiom-ir/src/verify.rs",
     "crates/xlaxiom-ir/tests/regression_seeds.rs",
     "src/xlaxiom/interop.py",
-    "tests/unit/test_interop.py",
-    ".astra/receipt.json"
+    "src/xlaxiom/receipts.py",
+    "tests/unit/test_interop.py"
   ],
+  "sha256_working_files": {
+    "benchmarks/paired_cache.py": "88d3c0c6ffacc7b18fcb32be76f754acdd1e2063811d9231f338c802242a721b",
+    "crates/xlaxiom-ir/src/error.rs": "aa8505a146aad01bbe0f157cb2ad41fc9d8e0c812854c79b967f69585370615d",
+    "crates/xlaxiom-ir/src/mlir.rs": "c5ab6899ea5bbd2470dc0d43b9f668b9c08bbfd6a7de4056572608e1730d6dc1",
+    "crates/xlaxiom-ir/src/passes.rs": "73ae57baece61f9240981b0eb43557ac68ab6c4cfddcc22883222cc696f41d6b",
+    "crates/xlaxiom-ir/src/verify.rs": "474de056ae9200daf2c33aa39c9a17b93435b8e3e44f3074e43cc76e60b7559b",
+    "crates/xlaxiom-ir/tests/regression_seeds.rs": "b36ffe81c52789eb2ad2a0c95ee0a9fdde0916bfef105ab5af12d5d1b898fb51",
+    "src/xlaxiom/interop.py": "3c57ea23c53982dfdff0edadaf2a872eb51f9a10db54a402ffb6d3652ad33af9",
+    "src/xlaxiom/receipts.py": "d0124ddd504cac3953eaec16ad89f1cd923cc534c71ad661126e01835639cad5",
+    "tests/unit/test_interop.py": "b576ae1e698cef1e3eeb94736e5dc6ebdea07b745f49a89e3763aa88213d2e03"
+  },
+  "stablehlo_version": "1.0.0",
+  "compiler_version": "3.3.0",
+  "python": "3.13.9",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "platform": "Windows AMD64",
   "baseline": {
-    "suite": {
-      "schema_version": "xlaxiom.bench.v1",
-      "backend": "xlaxiom-rust-cpu",
-      "measurements": 15,
-      "workloads": [
-        {
-          "name": "core.sha256_ulp_64k",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "33067aad08bfb0acafab8f3a87e7d572d4073e60dbac6e7cf6ad15b464290f9b",
-          "measurements": 15,
-          "median_ms": 59.4014,
-          "p95_ms": 68.5306,
-          "ops_per_sec": 3366.924012,
-          "peak_sram_bytes": 0,
-          "sram_budget_bytes": 0,
-          "heap_allocations_in_sram_path": 0
+    "falsifier_gates_passed": 8,
+    "gates": {
+      "1: Cargo fmt check": "pass",
+      "2: Cargo clippy (-D warnings)": "pass",
+      "3: Bare-metal #![no_std], cross-target & Miri checks": "pass",
+      "4: Cargo workspace tests": "pass",
+      "5: Milestone verification binaries": "pass",
+      "6: Python verification gates": "pass",
+      "7: Zero-stub, SPDX, dependency & // SAFETY: static audit": "pass",
+      "8: Pre-push secret and local-path scan": "pass"
+    },
+    "clippy_errors": 0,
+    "clippy_warnings": 0,
+    "miri_profiles": [
+      "default",
+      "no-default-features"
+    ],
+    "cargo_workspace_tests_passed": 81,
+    "ir_regression_tests": 13,
+    "gate5_fuzz": {
+      "iterations": 2500,
+      "mlir_roundtrips": 5000,
+      "passes_verified": 2500,
+      "spmd_executions": 2500,
+      "mutations": {
+        "fast_math": {
+          "caught": true,
+          "ops": [
+            7,
+            2
+          ],
+          "elements": [
+            32,
+            1
+          ]
         },
-        {
-          "name": "ir.stablehlo_shardy_4pass_compile",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "29785e8feb548cb767a1ce97b6e94ac89b28a86b50edb22561187f651a015017",
-          "measurements": 15,
-          "median_ms": 9.0441,
-          "p95_ms": 10.3198,
-          "ops_per_sec": 6634.159286,
-          "peak_sram_bytes": 0,
-          "sram_budget_bytes": 0,
-          "heap_allocations_in_sram_path": 0
-        },
-        {
-          "name": "receipt.merkle_prove_verify",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "2a6f8dbf583a4df1c84e1ee00ca3152f717cb3c7522e0cc7be19a6f9f188ac02",
-          "measurements": 15,
-          "median_ms": 47.7493,
-          "p95_ms": 55.3545,
-          "ops_per_sec": 1047.13577,
-          "peak_sram_bytes": 0,
-          "sram_budget_bytes": 0,
-          "heap_allocations_in_sram_path": 0
-        },
-        {
-          "name": "pjrt_abi.sram_compile_execute",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "a30efbca3b25471609b73b1b118ed69ebcf5a3792efe874932c25fe16f21dd27",
-          "measurements": 15,
-          "median_ms": 23.853,
-          "p95_ms": 31.9592,
-          "ops_per_sec": 3353.875823,
-          "peak_sram_bytes": 736,
-          "sram_budget_bytes": 32768,
-          "heap_allocations_in_sram_path": 0
+        "omitted_all_reduce": {
+          "caught": true,
+          "ops": [
+            5,
+            1
+          ],
+          "elements": [
+            32,
+            8
+          ]
         }
-      ]
+      }
     },
-    "cache_us": {
-      "hit": 3164.8495999997976,
-      "miss": 38.892800000212446
+    "fuzz_seed_42": {
+      "iterations": 5000,
+      "mlir_roundtrips": 10000,
+      "passes_verified": 5000,
+      "spmd_executions": 5000,
+      "mutations": {
+        "fast_math": {
+          "caught": true,
+          "ops": [
+            7,
+            2
+          ],
+          "elements": [
+            32,
+            1
+          ]
+        },
+        "omitted_all_reduce": {
+          "caught": true,
+          "ops": [
+            5,
+            1
+          ],
+          "elements": [
+            32,
+            8
+          ]
+        }
+      }
     },
-    "fuzz": [
-      "PASS",
-      "iterations: 5000",
-      "mlir_roundtrips: 10000",
-      "passes_verified: 5000",
-      "spmd_executions: 5000",
-      "mutation_fast_math: caught=true (ops 7->2, elems 32->1)",
-      "mutation_omitted_all_reduce: caught=true (ops 5->1, elems 32->8)"
-    ]
+    "receipt_verifier": {
+      "iterations": 2500,
+      "tamper_vectors_caught": 10,
+      "total": 10
+    },
+    "python": {
+      "passed": 568,
+      "skipped": 5,
+      "seconds": 125.04
+    },
+    "benchmarks": {
+      "core.sha256_ulp_64k": {
+        "median_ms": 33.499,
+        "p95_ms": 33.876,
+        "ops_per_sec": 5970.3,
+        "peak_sram_bytes": 0,
+        "budget_bytes": 0,
+        "heap_sram": 0
+      },
+      "ir.stablehlo_shardy_4pass_compile": {
+        "median_ms": 3.53,
+        "p95_ms": 4.427,
+        "ops_per_sec": 16994.8,
+        "peak_sram_bytes": 0,
+        "budget_bytes": 0,
+        "heap_sram": 0
+      },
+      "receipt.merkle_prove_verify": {
+        "median_ms": 23.576,
+        "p95_ms": 24.751,
+        "ops_per_sec": 2120.8,
+        "peak_sram_bytes": 0,
+        "budget_bytes": 0,
+        "heap_sram": 0
+      },
+      "pjrt_abi.sram_compile_execute": {
+        "median_ms": 13.527,
+        "p95_ms": 14.764,
+        "ops_per_sec": 5914.0,
+        "peak_sram_bytes": 736,
+        "budget_bytes": 32768,
+        "heap_sram": 0
+      }
+    },
+    "cache_latency_us": {
+      "hit": {
+        "cv": 0.00475449203356248,
+        "p50": 1101.5979999865522,
+        "p95": 1109.6120000001974
+      },
+      "miss": {
+        "cv": 0.0848057108138498,
+        "p50": 18.779999991238583,
+        "p95": 20.370000002003508
+      }
+    }
   },
   "final": {
-    "suite": {
-      "schema_version": "xlaxiom.bench.v1",
-      "backend": "xlaxiom-rust-cpu",
-      "measurements": 15,
-      "workloads": [
-        {
-          "name": "core.sha256_ulp_64k",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "33067aad08bfb0acafab8f3a87e7d572d4073e60dbac6e7cf6ad15b464290f9b",
-          "measurements": 15,
-          "median_ms": 34.6621,
-          "p95_ms": 35.8284,
-          "ops_per_sec": 5769.990855,
-          "peak_sram_bytes": 0,
-          "sram_budget_bytes": 0,
-          "heap_allocations_in_sram_path": 0
-        },
-        {
-          "name": "ir.stablehlo_shardy_4pass_compile",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "29785e8feb548cb767a1ce97b6e94ac89b28a86b50edb22561187f651a015017",
-          "measurements": 15,
-          "median_ms": 3.6391,
-          "p95_ms": 5.5946,
-          "ops_per_sec": 16487.593086,
-          "peak_sram_bytes": 0,
-          "sram_budget_bytes": 0,
-          "heap_allocations_in_sram_path": 0
-        },
-        {
-          "name": "receipt.merkle_prove_verify",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "2a6f8dbf583a4df1c84e1ee00ca3152f717cb3c7522e0cc7be19a6f9f188ac02",
-          "measurements": 15,
-          "median_ms": 25.5521,
-          "p95_ms": 27.0662,
-          "ops_per_sec": 1956.786331,
-          "peak_sram_bytes": 0,
-          "sram_budget_bytes": 0,
-          "heap_allocations_in_sram_path": 0
-        },
-        {
-          "name": "pjrt_abi.sram_compile_execute",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "a30efbca3b25471609b73b1b118ed69ebcf5a3792efe874932c25fe16f21dd27",
-          "measurements": 15,
-          "median_ms": 14.7483,
-          "p95_ms": 15.682,
-          "ops_per_sec": 5424.353993,
-          "peak_sram_bytes": 736,
-          "sram_budget_bytes": 32768,
-          "heap_allocations_in_sram_path": 0
-        }
-      ]
+    "falsifier_gates_passed": 8,
+    "gates": {
+      "1: Cargo fmt check": "pass",
+      "2: Cargo clippy (-D warnings)": "pass",
+      "3: Bare-metal #![no_std], cross-target & Miri checks": "pass",
+      "4: Cargo workspace tests": "pass",
+      "5: Milestone verification binaries": "pass",
+      "6: Python verification gates": "pass",
+      "7: Zero-stub, SPDX, dependency & // SAFETY: static audit": "pass",
+      "8: Pre-push secret and local-path scan": "pass"
     },
-    "cache_us": {
-      "hit": 1134.4171999999162,
-      "miss": 17.2139999999672
-    },
-    "fuzz": [
-      "PASS",
-      "iterations: 5000",
-      "mlir_roundtrips: 10000",
-      "passes_verified: 5000",
-      "spmd_executions: 5000",
-      "mutation_fast_math: caught=true (ops 7->2, elems 32->1)",
-      "mutation_omitted_all_reduce: caught=true (ops 5->1, elems 32->8)"
+    "clippy_errors": 0,
+    "clippy_warnings": 0,
+    "miri_profiles": [
+      "default",
+      "no-default-features"
     ],
-    "suite_during_miri": {
-      "schema_version": "xlaxiom.bench.v1",
-      "backend": "xlaxiom-rust-cpu",
-      "measurements": 15,
-      "workloads": [
-        {
-          "name": "core.sha256_ulp_64k",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "33067aad08bfb0acafab8f3a87e7d572d4073e60dbac6e7cf6ad15b464290f9b",
-          "measurements": 15,
-          "median_ms": 52.6568,
-          "p95_ms": 67.1872,
-          "ops_per_sec": 3798.179912,
-          "peak_sram_bytes": 0,
-          "sram_budget_bytes": 0,
-          "heap_allocations_in_sram_path": 0
+    "cargo_workspace_tests_passed": 87,
+    "ir_regression_tests": 19,
+    "gate5_fuzz": {
+      "iterations": 2500,
+      "mlir_roundtrips": 5000,
+      "passes_verified": 2500,
+      "spmd_executions": 2500,
+      "mutations": {
+        "fast_math": {
+          "caught": true,
+          "ops": [
+            7,
+            2
+          ],
+          "elements": [
+            32,
+            1
+          ]
         },
-        {
-          "name": "ir.stablehlo_shardy_4pass_compile",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "29785e8feb548cb767a1ce97b6e94ac89b28a86b50edb22561187f651a015017",
-          "measurements": 15,
-          "median_ms": 9.2545,
-          "p95_ms": 9.3596,
-          "ops_per_sec": 6483.332433,
-          "peak_sram_bytes": 0,
-          "sram_budget_bytes": 0,
-          "heap_allocations_in_sram_path": 0
-        },
-        {
-          "name": "receipt.merkle_prove_verify",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "2a6f8dbf583a4df1c84e1ee00ca3152f717cb3c7522e0cc7be19a6f9f188ac02",
-          "measurements": 15,
-          "median_ms": 58.3978,
-          "p95_ms": 59.9816,
-          "ops_per_sec": 856.196638,
-          "peak_sram_bytes": 0,
-          "sram_budget_bytes": 0,
-          "heap_allocations_in_sram_path": 0
-        },
-        {
-          "name": "pjrt_abi.sram_compile_execute",
-          "schema_version": "xlaxiom.bench.v1",
-          "backend": "xlaxiom-rust-cpu",
-          "workload_sha256": "a30efbca3b25471609b73b1b118ed69ebcf5a3792efe874932c25fe16f21dd27",
-          "measurements": 15,
-          "median_ms": 21.3239,
-          "p95_ms": 35.3131,
-          "ops_per_sec": 3751.658937,
-          "peak_sram_bytes": 736,
-          "sram_budget_bytes": 32768,
-          "heap_allocations_in_sram_path": 0
+        "omitted_all_reduce": {
+          "caught": true,
+          "ops": [
+            5,
+            1
+          ],
+          "elements": [
+            32,
+            8
+          ]
         }
-      ]
-    }
-  },
-  "delta_median_ms": {
-    "core.sha256_ulp_64k": -24.7393,
-    "ir.stablehlo_shardy_4pass_compile": -5.405,
-    "receipt.merkle_prove_verify": -22.1972,
-    "pjrt_abi.sram_compile_execute": -9.1047
-  },
-  "intermediate_cache_us": {
-    "hit": 2372.2155999998904,
-    "miss": 39.7384000002603
-  },
-  "paired_cache_during_miri": {
-    "hit": {
-      "before_us": 1569.2520000015975,
-      "after_us": 1133.26700000016,
-      "delta_us": -435.9850000014376,
-      "percent": -27.78298195579765,
-      "samples_us": [
-        [
-          1573.1460000006336,
-          1599.6820000009393,
-          1571.6509999992923,
-          1567.8969999999026,
-          1569.2520000015975,
-          1570.3359999997701,
-          1574.7690000011971,
-          1568.4160000000702,
-          1565.7739999983278,
-          1585.005000001729,
-          1570.016000000578,
-          1568.001999999069,
-          1567.5959999998668,
-          1568.4379999993325,
-          1565.5119999996714
-        ],
-        [
-          1134.3879999981255,
-          1143.025999999736,
-          1137.489000000187,
-          1128.918000001704,
-          1133.5049999979674,
-          1128.5380000003897,
-          1133.102000001145,
-          1130.5850000007922,
-          1133.7679999996908,
-          1142.3680000007153,
-          1132.3169999991478,
-          1126.2230000011186,
-          1129.806000001281,
-          1139.1330000014932,
-          1133.26700000016
-        ]
-      ]
+      }
     },
-    "miss": {
-      "before_us": 19.406000001254142,
-      "after_us": 17.60800000056406,
-      "delta_us": -1.798000000690081,
-      "percent": -9.265175721807084,
-      "samples_us": [
-        [
-          21.913999999014777,
-          20.167999998648156,
-          19.807000001037522,
-          19.409000001360255,
-          19.388999999137013,
-          19.410999998399348,
-          19.406000001254142,
-          19.391999999243126,
-          19.280999999864434,
-          19.41199999919263,
-          19.324999998389103,
-          19.348999999238004,
-          19.245999999384367,
-          19.293000000288885,
-          20.49500000111948
-        ],
-        [
-          19.560000000637956,
-          18.732999999429012,
-          17.86000000038257,
-          17.664999998032727,
-          17.614999999295833,
-          17.60800000056406,
-          17.577999999502936,
-          17.614000000776286,
-          17.556999998760148,
-          17.48500000076092,
-          17.550000000028376,
-          17.513999998755025,
-          17.6499999997759,
-          17.50099999981103,
-          17.537999999603926
-        ]
-      ]
-    }
-  },
-  "paired_cache": {
-    "hit": {
-      "before_us": 1654.2230000004565,
-      "after_us": 1197.8859999999258,
-      "delta_us": -456.3370000005307,
-      "percent": -27.586183966756884,
-      "samples_us": [
-        [
-          1668.1449999987308,
-          1608.0560000000332,
-          1630.72800000009,
-          1654.2230000004565,
-          1700.4550000001473,
-          1560.178999998243,
-          1556.767999998101,
-          1570.467000001372,
-          1572.4559999989651,
-          1636.393000001135,
-          1791.9149999988804,
-          1690.5659999997624,
-          1937.4440000001414,
-          1673.5730000004878,
-          1655.5459999995037
-        ],
-        [
-          1266.5560000004916,
-          1197.8859999999258,
-          1221.1389999993116,
-          1221.1729999989984,
-          1177.3699999980636,
-          1137.92599999897,
-          1110.754999999699,
-          1175.5220000009103,
-          1121.5859999992972,
-          1162.7410000005511,
-          1247.1019999998134,
-          1215.177000001404,
-          1529.256000001169,
-          1376.4110000010987,
-          1174.109999999473
-        ]
-      ]
+    "fuzz_seed_42": {
+      "iterations": 5000,
+      "mlir_roundtrips": 10000,
+      "passes_verified": 5000,
+      "spmd_executions": 5000,
+      "mutations": {
+        "fast_math": {
+          "caught": true,
+          "ops": [
+            7,
+            2
+          ],
+          "elements": [
+            32,
+            1
+          ]
+        },
+        "omitted_all_reduce": {
+          "caught": true,
+          "ops": [
+            5,
+            1
+          ],
+          "elements": [
+            32,
+            8
+          ]
+        }
+      }
     },
-    "miss": {
-      "before_us": 20.12000000149783,
-      "after_us": 18.843000000288157,
-      "delta_us": -1.2770000012096716,
-      "percent": -6.346918494605392,
-      "samples_us": [
-        [
-          21.328999998786458,
-          20.4659999985779,
-          24.83799999936309,
-          21.765000001323642,
-          20.02100000026985,
-          20.82100000052378,
-          20.666000000346685,
-          19.895000000360596,
-          20.12000000149783,
-          19.667999999910535,
-          20.518000001175096,
-          19.889999998667918,
-          19.988999999895896,
-          19.7969999999259,
-          19.884999999248976
-        ],
-        [
-          19.076000000950444,
-          18.843000000288157,
-          22.441999999500695,
-          23.021999998036335,
-          20.28500000051281,
-          18.767000001389533,
-          18.91699999987395,
-          18.49199999924167,
-          18.386000001555658,
-          18.062000001464185,
-          21.52099999875645,
-          18.322000000807748,
-          18.33099999885235,
-          18.967999999404128,
-          18.339999999170686
-        ]
-      ]
+    "receipt_verifier": {
+      "iterations": 2500,
+      "tamper_vectors_caught": 10,
+      "total": 10
+    },
+    "python": {
+      "passed": 576,
+      "skipped": 5,
+      "seconds": 122.12
+    },
+    "benchmarks": {
+      "core.sha256_ulp_64k": {
+        "median_ms": 33.526,
+        "p95_ms": 33.814,
+        "ops_per_sec": 5965.5,
+        "peak_sram_bytes": 0,
+        "budget_bytes": 0,
+        "heap_sram": 0
+      },
+      "ir.stablehlo_shardy_4pass_compile": {
+        "median_ms": 3.441,
+        "p95_ms": 3.932,
+        "ops_per_sec": 17435.8,
+        "peak_sram_bytes": 0,
+        "budget_bytes": 0,
+        "heap_sram": 0
+      },
+      "receipt.merkle_prove_verify": {
+        "median_ms": 25.404,
+        "p95_ms": 25.67,
+        "ops_per_sec": 1968.2,
+        "peak_sram_bytes": 0,
+        "budget_bytes": 0,
+        "heap_sram": 0
+      },
+      "pjrt_abi.sram_compile_execute": {
+        "median_ms": 14.001,
+        "p95_ms": 14.994,
+        "ops_per_sec": 5714.0,
+        "peak_sram_bytes": 736,
+        "budget_bytes": 32768,
+        "heap_sram": 0
+      }
+    },
+    "cache_latency_us": {
+      "hit": {
+        "cv": 0.006013731697918627,
+        "p50": 839.3839999916963,
+        "p95": 846.7969999946945
+      },
+      "miss": {
+        "cv": 0.025574731850224703,
+        "p50": 14.561999996658415,
+        "p95": 15.048000004753703
+      }
     }
   },
-  "method": "Separate Python microbenchmark with signed interop CSE/DCE fixture. Use paired medians (15 alternating pairs of 100 calls per implementation, shared artifact, after verification). Standalone trials used 15 x 500. Rust suite uses its own 15 measurements.",
-  "baseline_verification": {
-    "status": "fail",
-    "exit_code": 101,
-    "errors": [
-      "=== Gate 1: Cargo fmt check ===",
-      "=== Gate 2: Cargo clippy (-D warnings) ===",
-      "    Checking xlaxiom-core v3.3.0 (<worktree>\\crates\\xlaxiom-core)",
-      "    Checking xlaxiom-ir v3.3.0 (<worktree>\\crates\\xlaxiom-ir)",
-      "    Checking xlaxiom-receipt v3.3.0 (<worktree>\\crates\\xlaxiom-receipt)",
-      "error: the loop variable `dev` is only used to index `in_v.shards`",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:295:28",
-      "    |",
-      "295 |                 for dev in 0..num_devices {",
-      "    |                            ^^^^^^^^^^^^^^",
-      "    |",
-      "note: for this index operation",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:305:65",
-      "    |",
-      "305 |                         OpKind::Convert { .. } => eval_convert(&in_v.shards[dev], op.ty.dtype)?,",
-      "    |                                                                 ^^^^^^^^^^^^^^^^",
-      "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop",
-      "    = note: `-D clippy::needless-range-loop` implied by `-D clippy::all`",
-      "    = help: to override `-D clippy::all` add `#[allow(clippy::needless_range_loop)]`",
-      "help: consider using an iterator",
-      "    |",
-      "295 -                 for dev in 0..num_devices {",
-      "295 +                 for <item> in in_v.shards.iter().take(num_devices) {",
-      "    |",
-      "",
-      "error: the loop variable `dev` is only used to index `in_v.shards`",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:368:28",
-      "    |",
-      "368 |                 for dev in 0..num_devices {",
-      "    |                            ^^^^^^^^^^^^^^",
-      "    |",
-      "note: for this index operation",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:370:26",
-      "    |",
-      "370 |                         &in_v.shards[dev],",
-      "    |                          ^^^^^^^^^^^^^^^^",
-      "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop",
-      "help: consider using an iterator",
-      "    |",
-      "368 -                 for dev in 0..num_devices {",
-      "368 +                 for <item> in in_v.shards.iter().take(num_devices) {",
-      "    |",
-      "",
-      "error: the loop variable `dev` is only used to index `in_v.shards`",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:399:28",
-      "    |",
-      "399 |                 for dev in 0..num_devices {",
-      "    |                            ^^^^^^^^^^^^^^",
-      "    |",
-      "note: for this index operation",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:400:47",
-      "    |",
-      "400 |                     shards.push(eval_reshape(&in_v.shards[dev], &op.ty.shape)?);",
-      "    |                                               ^^^^^^^^^^^^^^^^",
-      "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop",
-      "help: consider using an iterator",
-      "    |",
-      "399 -                 for dev in 0..num_devices {",
-      "399 +                 for <item> in in_v.shards.iter().take(num_devices) {",
-      "    |",
-      "",
-      "error: the loop variable `dev` is only used to index `in_v.shards`",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:428:28",
-      "    |",
-      "428 |                 for dev in 0..num_devices {",
-      "    |                            ^^^^^^^^^^^^^^",
-      "    |",
-      "note: for this index operation",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:429:49",
-      "    |",
-      "429 |                     shards.push(eval_transpose(&in_v.shards[dev], permutation)?);",
-      "    |                                                 ^^^^^^^^^^^^^^^^",
-      "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop",
-      "help: consider using an iterator",
-      "    |",
-      "428 -                 for dev in 0..num_devices {",
-      "428 +                 for <item> in in_v.shards.iter().take(num_devices) {",
-      "    |",
-      "",
-      "error: the loop variable `ld` is used to index `l.sharding.dim_shardings`",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:463:27",
-      "    |",
-      "463 |                 for ld in 0..l.sharding.dim_shardings.len() {",
-      "    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-      "    |",
-      "note: for this index operation",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:465:48",
-      "    |",
-      "465 |                         out_dim_shardings.push(l.sharding.dim_shardings[ld].clone());",
-      "    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-      "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop",
-      "help: consider using an iterator and `.enumerate()`",
-      "    |",
-      "463 -                 for ld in 0..l.sharding.dim_shardings.len() {",
-      "463 +                 for (ld, <item>) in l.sharding.dim_shardings.iter().enumerate().take(l.sharding.dim_shardings.len()) {",
-      "    |",
-      "",
-      "error: the loop variable `rd` is used to index `r.sharding.dim_shardings`",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:468:27",
-      "    |",
-      "468 |                 for rd in 0..r.sharding.dim_shardings.len() {",
-      "    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-      "    |",
-      "note: for this index operation",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:470:48",
-      "    |",
-      "470 |                         out_dim_shardings.push(r.sharding.dim_shardings[rd].clone());",
-      "    |                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-      "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop",
-      "help: consider using an iterator and `.enumerate()`",
-      "    |",
-      "468 -                 for rd in 0..r.sharding.dim_shardings.len() {",
-      "468 +                 for (rd, <item>) in r.sharding.dim_shardings.iter().enumerate().take(r.sharding.dim_shardings.len()) {",
-      "    |",
-      "",
-      "error: the loop variable `dev` is only used to index `in_v.shards`",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:539:28",
-      "    |",
-      "539 |                 for dev in 0..num_devices {",
-      "    |                            ^^^^^^^^^^^^^^",
-      "    |",
-      "note: for this index operation",
-      "   --> crates\\xlaxiom-ir\\src\\interp.rs:540:46",
-      "    |",
-      "540 |                     shards.push(eval_reduce(&in_v.shards[dev], dimensions, *kind)?);",
-      "    |                                              ^^^^^^^^^^^^^^^^",
-      "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop",
-      "help: consider using an iterator",
-      "    |",
-      "539 -                 for dev in 0..num_devices {",
-      "539 +                 for <item> in in_v.shards.iter().take(num_devices) {",
-      "    |",
-      "",
-      "error: the loop variable `d` is used to index `expected_in.dim_shardings`",
-      "   --> crates\\xlaxiom-ir\\src\\passes.rs:379:30",
-      "    |",
-      "379 |                     for d in 0..in_ty.rank() {",
-      "    |                              ^^^^^^^^^^^^^^^",
-      "    |",
-      "note: for this index operation",
-      "   --> crates\\xlaxiom-ir\\src\\passes.rs:385:29",
-      "    |",
-      "385 | ...                   expected_in.dim_shardings[d] = ds;",
-      "    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-      "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop",
-      "help: consider using an iterator and `.enumerate()`",
-      "    |",
-      "379 -                     for d in 0..in_ty.rank() {",
-      "379 +                     for (d, <item>) in expected_in.dim_shardings.iter_mut().enumerate().take(in_ty.rank()) {",
-      "    |",
-      "",
-      "error: the loop variable `ld` is used to index `expected_l.dim_shardings`",
-      "   --> crates\\xlaxiom-ir\\src\\passes.rs:501:31",
-      "    |",
-      "501 |                     for ld in 0..l_ty.rank() {",
-      "    |                               ^^^^^^^^^^^^^^",
-      "    |",
-      "note: for this index operation",
-      "   --> crates\\xlaxiom-ir\\src\\passes.rs:508:29",
-      "    |",
-      "508 | ...                   expected_l.dim_shardings[ld] = ds;",
-      "    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-      "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop",
-      "help: consider using an iterator and `.enumerate()`",
-      "    |",
-      "501 -                     for ld in 0..l_ty.rank() {",
-      "501 +                     for (ld, <item>) in expected_l.dim_shardings.iter_mut().enumerate().take(l_ty.rank()) {",
-      "    |",
-      "",
-      "error: the loop variable `rd` is used to index `expected_r.dim_shardings`",
-      "   --> crates\\xlaxiom-ir\\src\\passes.rs:514:31",
-      "    |",
-      "514 |                     for rd in 0..r_ty.rank() {",
-      "    |                               ^^^^^^^^^^^^^^",
-      "    |",
-      "note: for this index operation",
-      "   --> crates\\xlaxiom-ir\\src\\passes.rs:521:29",
-      "    |",
-      "521 | ...                   expected_r.dim_shardings[rd] = ds;",
-      "    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
-      "    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop",
-      "help: consider using an iterator and `.enumerate()`",
-      "    |",
-      "514 -                     for rd in 0..r_ty.rank() {",
-      "514 +                     for (rd, <item>) in expected_r.dim_shardings.iter_mut().enumerate().take(r_ty.rank()) {",
-      "    |",
-      "",
-      "error: could not compile `xlaxiom-ir` (lib) due to 10 previous errors",
-      "warning: build failed, waiting for other jobs to finish...",
-      "error: could not compile `xlaxiom-ir` (lib test) due to 10 previous errors",
-      "",
-      "ERROR: Falsifier verification failed during 'Gate 2: Cargo clippy (-D warnings)' at line 97 (exit code 101)."
-    ]
-  },
-  "final_verification": {
-    "status": "pass",
-    "summary": [
-      "=== Gate 1: Cargo fmt check ===",
-      "=== Gate 2: Cargo clippy (-D warnings) ===",
-      "=== Gate 3: Bare-metal #![no_std], cross-target & Miri checks ===",
-      "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.10s",
-      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 152.58s",
-      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 56.75s",
-      "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 216.06s",
-      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
-      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 51.52s",
-      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s",
-      "test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.12s",
-      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s",
-      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.77s",
-      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
-      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s",
-      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.31s",
-      "=== Gate 4: Cargo workspace tests ===",
-      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s",
-      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-      "test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-      "test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-      "test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.25s",
-      "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-      "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-      "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-      "test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s",
-      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s",
-      "test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s",
-      "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.35s",
-      "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s",
-      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s",
-      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.67s",
-      "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s",
-      "=== Gate 5: Milestone verification binaries ===",
-      "=== Gate 6: Python verification gates ===",
-      "All checks passed!",
-      "=========================== short test summary info ===========================",
-      "568 passed, 5 skipped in 87.38s (0:01:27)",
-      "=== Gate 7: Zero-stub, SPDX, dependency & // SAFETY: static audit ===",
-      "Static audit passed: 39 Rust files and 82 Python files verified.",
-      "=== Gate 8: Pre-push secret and local-path scan ===",
-      "Secret scan passed: 417 tracked file(s) scanned, 0 findings.",
-      "=== ALL FALSIFIER GATES PASSED ==="
-    ],
-    "tail": [
-      "........................................................................ [ 62%]",
-      "...................................................................s.... [ 75%]",
-      "........................................................................ [ 87%]",
-      ".....................................................................    [100%]",
-      "=========================== short test summary info ===========================",
-      "SKIPPED [1] tests\\unit\\test_fx.py:17: PyTorch is required for FX tests",
-      "SKIPPED [1] tests\\unit\\test_fx.py:44: PyTorch is required for FX tests",
-      "SKIPPED [1] tests\\unit\\test_gpu_cuda.py:204: no GPU is available in this environment",
-      "SKIPPED [1] tests\\unit\\test_gpu_cuda.py:237: no GPU in the primary environment",
-      "SKIPPED [1] tests\\unit\\test_patch_testing.py:47: PyTorch not installed",
-      "568 passed, 5 skipped in 87.38s (0:01:27)",
-      "{",
-      "  \"categories\": {",
-      "    \"known-historical\": 1,",
-      "    \"metamorphic-property\": 13,",
-      "    \"reproduced-finding\": 0",
-      "  },",
-      "  \"corpus\": \"corpus/findings.json\",",
-      "  \"entry_count\": 14",
-      "}",
-      "=== Gate 7: Zero-stub, SPDX, dependency & // SAFETY: static audit ===",
-      "Static audit passed: 39 Rust files and 82 Python files verified.",
-      "=== Gate 8: Pre-push secret and local-path scan ===",
-      "Secret scan passed: 417 tracked file(s) scanned, 0 findings.",
-      "=== ALL FALSIFIER GATES PASSED ==="
-    ]
-  },
+  "skipped_checks": [
+    "SKIPPED [1] tests\\unit\\test_fx.py:17: PyTorch is required for FX tests",
+    "SKIPPED [1] tests\\unit\\test_fx.py:44: PyTorch is required for FX tests",
+    "SKIPPED [1] tests\\unit\\test_gpu_cuda.py:204: no GPU is available in this environment",
+    "SKIPPED [1] tests\\unit\\test_gpu_cuda.py:237: no GPU in the primary environment",
+    "SKIPPED [1] tests\\unit\\test_patch_testing.py:47: PyTorch not installed"
+  ],
   "commands": [
-    [
-      "& 'C:/Program Files/Git/bin/bash.exe' scripts/verify_falsifiers.sh",
-      "baseline fail 101"
+    "cargo clippy --workspace --all-targets -- -D warnings",
+    "bash scripts/verify_falsifiers.sh",
+    "cargo run --locked --release --bin xlaxiom-diff-fuzz -- --iterations 5000 --seed 42",
+    "uv run mypy --strict tests/unit/test_interop.py src/xlaxiom/interop.py src/xlaxiom/receipts.py benchmarks/paired_cache.py",
+    "uv run python benchmarks/paired_cache.py 4e32d23deb6af7b2203b8585581ec5028c60d7db"
+  ],
+  "extra_checks": {
+    "strict_mypy_files": 4,
+    "seed_42_parser_differential_cases": 10000,
+    "benchmark_guard_checks": 6,
+    "additional_rust_fuzz_seeds": [
+      "0",
+      "1",
+      "42",
+      "18446744073709551615"
     ],
-    [
-      "cargo run --locked --release --bin xlaxiom-diff-fuzz -- --iterations 5000 --seed 42 *> $env:TEMP/astra-before-fuzz.log; $LASTEXITCODE; Get-Content $env:TEMP/astra-before-fuzz.log -Tail 8; cargo run --locked --release --bin xlaxiom-bench-gate -- --write-baseline \"$env:TEMP/astra-before.json\"",
-      "pass"
-    ],
-    [
-      "cargo build --locked --release --bin xlaxiom-compile",
-      "pass"
-    ],
-    [
-      "$env:PYTHONPATH=\"$pwd/src\"; $python='../XLAxiom/.venv/Scripts/python.exe'; @'\nimport runpy,tempfile,timeit,json,statistics\nfrom xlaxiom.interop import IncrementalReceiptCache,compile_workload_with_receipt\nw=runpy.run_path('tests/unit/test_interop.py')['_cse_dce_workload']()\nwith tempfile.TemporaryDirectory() as d:\n a=compile_workload_with_receipt(w,cache_dir=d,hmac_key=b'bench',allow_python_fallback=False)\n c=IncrementalReceiptCache(d)\n results={}\n for name,key in [('hit',a.cache_key),('miss','0'*64)]:\n  def lookup():\n   return c.get(key,a.receipt.source_ir_sha256,b'bench')\n  assert (lookup() is None)==(name=='miss')\n  samples=timeit.repeat(lookup,number=500,repeat=15)\n  results[name]=statistics.median(samples)*2000\n print(json.dumps(results))\n'@ | & $python - | Tee-Object $env:TEMP/astra-before-cache.json",
-      "pass"
-    ],
-    [
-      "target/release/xlaxiom-diff-fuzz.exe --iterations 0",
-      "expected rejection 2"
-    ],
-    [
-      "$env:PYTHONPATH=\"$pwd/src\"; $python='../XLAxiom/.venv/Scripts/python.exe'; & $python -m pytest -q tests/unit/test_interop.py -k modified_optimized",
-      "pre-fix failed DID NOT RAISE ReceiptVerificationError"
-    ],
-    [
-      "$env:PYTHONPATH=\"$pwd/src\"; $python='../XLAxiom/.venv/Scripts/python.exe'; @'\nimport runpy,tempfile,timeit,json,statistics\nfrom xlaxiom.interop import IncrementalReceiptCache,compile_workload_with_receipt\nw=runpy.run_path('tests/unit/test_interop.py')['_cse_dce_workload']()\nwith tempfile.TemporaryDirectory() as d:\n a=compile_workload_with_receipt(w,cache_dir=d,hmac_key=b'bench',allow_python_fallback=False)\n c=IncrementalReceiptCache(d)\n results={}\n for name,key in [('hit',a.cache_key),('miss','0'*64)]:\n  def lookup():\n   return c.get(key,a.receipt.source_ir_sha256,b'bench')\n  assert (lookup() is None)==(name=='miss')\n  samples=timeit.repeat(lookup,number=500,repeat=15)\n  results[name]=statistics.median(samples)*2000\n print(json.dumps(results))\n'@ | & $python - | Tee-Object $env:TEMP/astra-mid-cache.json",
-      "pass"
-    ],
-    [
-      "cargo test --locked --release -p xlaxiom-ir --test regression_seeds differential_fuzz_rejects_empty_run",
-      "pre-fix failed zero iterations accepted"
-    ],
-    [
-      "cargo fmt -p xlaxiom-ir",
-      "pass"
-    ],
-    [
-      "$env:PYTHONPATH=\"$pwd/src\"; $python='../XLAxiom/.venv/Scripts/python.exe'; & $python -m pytest -q tests/unit/test_interop.py tests/unit/test_cache.py",
-      "7 passed"
-    ],
-    [
-      "$env:PYTHONPATH=\"$pwd/src\"; $python='../XLAxiom/.venv/Scripts/python.exe'; @'\nimport runpy,tempfile,timeit,json,statistics\nfrom xlaxiom.interop import IncrementalReceiptCache,compile_workload_with_receipt\nw=runpy.run_path('tests/unit/test_interop.py')['_cse_dce_workload']()\nwith tempfile.TemporaryDirectory() as d:\n a=compile_workload_with_receipt(w,cache_dir=d,hmac_key=b'bench',allow_python_fallback=False)\n c=IncrementalReceiptCache(d)\n results={}\n for name,key in [('hit',a.cache_key),('miss','0'*64)]:\n  def lookup():\n   return c.get(key,a.receipt.source_ir_sha256,b'bench')\n  assert (lookup() is None)==(name=='miss')\n  samples=timeit.repeat(lookup,number=500,repeat=15)\n  results[name]=statistics.median(samples)*2000\n print(json.dumps(results))\n'@ | & $python - | Tee-Object $env:TEMP/astra-after-cache.json",
-      "pass"
-    ],
-    [
-      "& 'C:/Program Files/Git/bin/bash.exe' scripts/verify_falsifiers.sh",
-      "see final_verification"
-    ],
-    [
-      "$env:PYTHONPATH=\"$pwd/src\"; $python='../XLAxiom/.venv/Scripts/python.exe'; @'\nimport runpy,tempfile,timeit,json,statistics\nfrom xlaxiom.interop import IncrementalReceiptCache,compile_workload_with_receipt\nw=runpy.run_path('tests/unit/test_interop.py')['_cse_dce_workload']()\nwith tempfile.TemporaryDirectory() as d:\n a=compile_workload_with_receipt(w,cache_dir=d,hmac_key=b'bench',allow_python_fallback=False)\n import subprocess,sys,types\n old=types.ModuleType('xlaxiom.baseline')\n old.__package__='xlaxiom'\n sys.modules[old.__name__]=old\n exec(subprocess.check_output(['git','show','HEAD:src/xlaxiom/interop.py']),old.__dict__)\n caches=[old.IncrementalReceiptCache(d),IncrementalReceiptCache(d)]\n results={}\n for name,key in [('hit',a.cache_key),('miss','0'*64)]:\n  times=[[],[]]\n  for i in range(15):\n   for j in (i%2,1-i%2):\n    def lookup():\n     return caches[j].get(key,a.receipt.source_ir_sha256,b'bench')\n    assert (lookup() is None)==(name=='miss')\n    times[j].append(timeit.timeit(lookup,number=100)*10000)\n  b,f=map(statistics.median,times)\n  results[name]=dict(before_us=b,after_us=f,delta_us=f-b,percent=(f/b-1)*100,samples_us=times)\n print(json.dumps(results))\n'@ | & $python - > $env:TEMP/astra-paired.json; $LASTEXITCODE; (Get-Content $env:TEMP/astra-paired.json | ConvertFrom-Json).PSObject.Properties.Value | Select-Object before_us,after_us,delta_us,percent",
-      "pass"
-    ],
-    [
-      "cargo run --locked --release --bin xlaxiom-diff-fuzz -- --iterations 5000 --seed 42 *> $env:TEMP/astra-after-fuzz.log; $LASTEXITCODE; Get-Content $env:TEMP/astra-after-fuzz.log -Tail 8; cargo run --locked --release --bin xlaxiom-bench-gate -- --write-baseline \"$env:TEMP/astra-after.json\"",
-      "pass, concurrent with Miri"
-    ],
-    [
-      "git diff --check",
-      "pass"
-    ],
-    [
-      "$env:PYTHONPATH=\"$pwd/src\"; $python='../XLAxiom/.venv/Scripts/python.exe'; & $python -m pytest -q tests/unit/test_interop.py tests/unit/test_cache.py tests/unit/test_fuzzing.py",
-      "10 passed"
-    ],
-    [
-      "cargo test --locked --release -p xlaxiom-ir --test regression_seeds",
-      "13 passed"
-    ],
-    [
-      "target/release/xlaxiom-bench-gate.exe --write-baseline \"$env:TEMP/astra-quiet.json\"",
-      "pass"
-    ],
-    [
-      "$env:PYTHONPATH=\"$pwd/src\"; $python='../XLAxiom/.venv/Scripts/python.exe'; @'\nimport runpy,tempfile,timeit,json,statistics\nfrom xlaxiom.interop import IncrementalReceiptCache,compile_workload_with_receipt\nw=runpy.run_path('tests/unit/test_interop.py')['_cse_dce_workload']()\nwith tempfile.TemporaryDirectory() as d:\n a=compile_workload_with_receipt(w,cache_dir=d,hmac_key=b'bench',allow_python_fallback=False)\n import subprocess,sys,types\n old=types.ModuleType('xlaxiom.baseline')\n old.__package__='xlaxiom'\n sys.modules[old.__name__]=old\n exec(subprocess.check_output(['git','show','HEAD:src/xlaxiom/interop.py']),old.__dict__)\n caches=[old.IncrementalReceiptCache(d),IncrementalReceiptCache(d)]\n results={}\n for name,key in [('hit',a.cache_key),('miss','0'*64)]:\n  times=[[],[]]\n  for i in range(15):\n   for j in (i%2,1-i%2):\n    def lookup():\n     return caches[j].get(key,a.receipt.source_ir_sha256,b'bench')\n    assert (lookup() is None)==(name=='miss')\n    times[j].append(timeit.timeit(lookup,number=100)*10000)\n  b,f=map(statistics.median,times)\n  results[name]=dict(before_us=b,after_us=f,delta_us=f-b,percent=(f/b-1)*100,samples_us=times)\n print(json.dumps(results))\n'@ | & $python - > $env:TEMP/astra-quietpair.json; $LASTEXITCODE; (Get-Content $env:TEMP/astra-quietpair.json | ConvertFrom-Json).PSObject.Properties.Value | Select-Object before_us,after_us,delta_us,percent",
-      "pass"
+    "iterations_each": 64,
+    "additional_dot_meshes": [
+      [
+        1,
+        4
+      ],
+      [
+        4,
+        2
+      ],
+      [
+        2,
+        4
+      ]
     ]
+  },
+  "patch_sha256": "2e629e63e3fe36288c8ff4fcf70d081fedfb12b8521cabde55e60915ca39702a",
+  "paired_cache_statement": {
+    "_type": "https://in-toto.io/Statement/v1",
+    "predicate": {
+      "artifact_sha256": "320d9dfbc34132c99404fa5377ba047498a2b9f9bffb4899c90fb026f01ba583",
+      "batch": 100,
+      "compiler_version": "3.3.0",
+      "git_base_sha": "4e32d23deb6af7b2203b8585581ec5028c60d7db",
+      "latency_us": {
+        "hit": {
+          "baseline": {
+            "cv": 0.00475449203356248,
+            "p50": 1101.5979999865522,
+            "p95": 1109.6120000001974,
+            "samples": [
+              1096.1040000074718,
+              1109.1470000064874,
+              1102.3829999976442,
+              1107.7520000071672,
+              1101.5979999865522,
+              1113.6729999998352,
+              1097.0549999910872,
+              1095.75100001166,
+              1101.1169999983395,
+              1108.022999997047,
+              1106.623000014224,
+              1098.8610000094923,
+              1095.396000000619,
+              1101.4379999869561,
+              1103.9979999986826,
+              1109.6120000001974,
+              1104.9320000165608,
+              1099.9409999931231,
+              1104.9319999983709,
+              1097.9210000004969,
+              1097.0549999910872
+            ]
+          },
+          "final": {
+            "cv": 0.006013731697918627,
+            "p50": 839.3839999916963,
+            "p95": 846.7969999946945,
+            "samples": [
+              836.951000001136,
+              834.629999990284,
+              842.7269999992859,
+              842.4099999865575,
+              834.7680000042601,
+              851.9740000156162,
+              846.7969999946945,
+              829.4209999985469,
+              840.0590000019292,
+              839.3839999916963,
+              841.6110000143817,
+              842.4809999996796,
+              834.3310000054771,
+              835.2349999950093,
+              839.7689999947033,
+              832.8740000069956,
+              840.90100001049,
+              839.7759999934351,
+              836.4429999892309,
+              835.4520000102639,
+              836.884000000282
+            ]
+          },
+          "passed": true
+        },
+        "miss": {
+          "baseline": {
+            "cv": 0.0848057108138498,
+            "p50": 18.779999991238583,
+            "p95": 20.370000002003508,
+            "samples": [
+              20.370000002003508,
+              19.28700001371908,
+              19.317999995109858,
+              18.995999998878688,
+              18.464000004314585,
+              18.983999998454237,
+              17.92699998986791,
+              18.708999996306375,
+              18.095999985234812,
+              18.564000001788372,
+              18.067999990307726,
+              18.779999991238583,
+              18.23599999625003,
+              18.280999993294245,
+              25.722999998833984,
+              19.20099999551894,
+              19.22399998875335,
+              18.909999998868443,
+              18.880999996326864,
+              18.69399999122834,
+              18.227000000479165
+            ]
+          },
+          "final": {
+            "cv": 0.025574731850224703,
+            "p50": 14.561999996658415,
+            "p95": 15.048000004753703,
+            "samples": [
+              15.442999992956175,
+              14.922999998816522,
+              14.80999999330379,
+              14.297999987320509,
+              14.678000006824732,
+              14.075999988563126,
+              14.228999989427393,
+              14.060000012250384,
+              14.281999992817873,
+              14.759999994566897,
+              13.940999997430481,
+              14.384000005520647,
+              14.561999996658415,
+              14.367000003403518,
+              15.048000004753703,
+              14.910999998392072,
+              14.804999991611112,
+              14.710999985254603,
+              14.248999996198108,
+              14.452999985223869,
+              14.568999995390186
+            ]
+          },
+          "passed": true
+        }
+      },
+      "limits": {
+        "cv": 0.2,
+        "p50_ratio": 1.1,
+        "p95_ratio": 1.2
+      },
+      "passed": true,
+      "receipt_sha256": "24e0b2beaf9cb3df45620a3277391383ac5901967a932589b6bced62323c0b9f",
+      "rounds": 21,
+      "schema_version": "xlaxiom.paired-cache.v1",
+      "stablehlo_version": "1.0.0"
+    },
+    "predicateType": "https://github.com/Hardonian/XLAxiom/paired-cache/v1",
+    "subject": [
+      {
+        "digest": {
+          "sha256": "320d9dfbc34132c99404fa5377ba047498a2b9f9bffb4899c90fb026f01ba583"
+        },
+        "name": "optimized.mlir"
+      }
+    ]
+  },
+  "statement_jcs_sha256": "72ea7bc850617f158732b5d6e714734ce36f908f3ac28559180f1acec4e31569",
+  "methodology": "21 alternating pairs of 100 calls per mode with one untimed warmup per side. Same current release compiler and model. Baseline interop and receipts taken from git_base_sha. Nearest-rank p95 across batch means. CV is sample standard deviation divided by mean. Guard thresholds selected for this pass.",
+  "interoperability": {
+    "hardonian-core": "36f0d323ea6a18a07b58eccc7f931e328641a35a. Unsigned InTotoStatement. Canonicalize paired_cache_statement with canonicalizeJson before signing. subject[0].digest.sha256 equals SHA-256 of UTF-8 optimized MLIR. predicate.receipt_sha256 identifies the compilation receipt.",
+    "axiom-edge-lab": "56c74a2d73c8e86f934b6d6bd073b37fd142fae6. Join AxiomReceiptV3.mlir_sha256 only when edge consumes these exact optimized bytes. Preserve edge schema_version, target, engine_mode and receipt_sha256 from the edge producer.",
+    "stablehlo": "Local text profile only. Rust accepts unversioned modules or module attributes {xlaxiom.stablehlo_version = \"1.0.0\"}. Canonical emission excludes the tag. Other explicit versions fail. Cache key is SHA256(UTF8(canonical source + LF + canonical precision contract)).",
+    "cache": "Source MLIR is canonical. Rebuild legacy entries whose source bytes differ. Signed entries need the same nonempty key on read and write. Only a missing file is a miss. Fallback policy controls new compilation. Verified fallback hits remain readable with a warning."
+  },
+  "residual_risks": [
+    "Local text subset only. No upstream portable bytecode roundtrip or cross-release certification. Deploy matching Python and Rust builds together.",
+    "Unsigned telemetry and unsigned compilation receipts do not prove provenance. Workload labels, costs and profile metadata are outside receipt v1. Authenticate the full envelope at the consumer.",
+    "GPU, PyTorch and physical edge execution unavailable. Validate target-specific behavior and latency thresholds on representative hosts.",
+    "Existing compiler CLI passes the HMAC key through process arguments. Restrict use to trusted hosts pending key transport review.",
+    "Cache benchmark executes Python from a trusted local base commit. Its percentiles describe batch means on a single Windows host.",
+    "New Rust error variants require downstream exhaustive matches to be reviewed."
+  ],
+  "PROPOSAL": [
+    "Review an additive, versioned PJRT capability query for text profiles and receipt schemas. Require ABI layout tests before implementation.",
+    "Review a length-delimited key input channel and explicit lifetime rules before any FFI work. Require Miri and ownership tests."
   ]
 }

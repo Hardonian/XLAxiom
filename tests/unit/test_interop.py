@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import subprocess
 import warnings
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,13 @@ from xlaxiom.interop import (
     compile_workload_with_receipt,
 )
 from xlaxiom.model import DTYPES, InputSpec, Node, Workload
-from xlaxiom.receipts import ReceiptVerificationError, verify_receipt_json
+from xlaxiom.receipts import (
+    CompilationReceipt,
+    ReceiptVerificationError,
+    parse_canonical_json,
+    to_canonical_json,
+    verify_receipt_json,
+)
 
 
 def _cse_dce_workload() -> Workload:
@@ -214,3 +221,153 @@ def test_python_fallback_when_rust_binary_unavailable(
     )
     assert cached.cache_hit is True
     assert cached.engine == "python-fallback"
+
+
+@pytest.mark.parametrize("field", ["source", "target"])
+def test_cache_binds_both_payloads_and_rejects_bad_writes(tmp_path: Path, field: str) -> None:
+    key = b"fixture"
+    artifact = compile_workload_with_receipt(_cse_dce_workload(), cache_dir=tmp_path, hmac_key=key)
+    cache = IncrementalReceiptCache(tmp_path)
+    path = tmp_path / f"{artifact.cache_key}.json"
+    original = path.read_bytes()
+    bad = (
+        replace(artifact, source_mlir=artifact.source_mlir + " ")
+        if field == "source"
+        else replace(artifact, optimized_mlir=artifact.optimized_mlir + " ")
+    )
+    with pytest.raises(ReceiptVerificationError) as error:
+        cache.put(bad, hmac_key=key)
+    assert error.value.code == f"{field}_hash_mismatch"
+    assert path.read_bytes() == original
+    marker = b'"source_mlir":"' if field == "source" else b'"optimized_mlir":"'
+    path.write_bytes(original.replace(marker, marker + b" ", 1))
+    with pytest.raises(ReceiptVerificationError) as error:
+        cache.get(artifact.cache_key, hmac_key=key)
+    assert error.value.code == f"{field}_hash_mismatch"
+
+
+def test_cache_rejects_rekeying_version_skew_and_missing_auth(tmp_path: Path) -> None:
+    workload = _cse_dce_workload()
+    key = b"fixture"
+    artifact = compile_workload_with_receipt(workload, cache_dir=tmp_path, hmac_key=key)
+    cache = IncrementalReceiptCache(tmp_path)
+    path = tmp_path / f"{artifact.cache_key}.json"
+    with pytest.raises(ReceiptVerificationError) as error:
+        cache.get(artifact.cache_key)
+    assert error.value.code == "missing_hmac_key"
+    raw = path.read_text(encoding="utf-8")
+    other = "0" * 64
+    (tmp_path / f"{other}.json").write_text(
+        raw.replace(artifact.cache_key, other), encoding="utf-8"
+    )
+    with pytest.raises(ReceiptVerificationError) as error:
+        cache.get(other, hmac_key=key)
+    assert error.value.code == "cache_key_mismatch"
+    for version in ("0.9.0", "1.0.1", "2.0.0", ""):
+        with pytest.raises(ReceiptVerificationError) as error:
+            compile_workload_with_receipt(workload, cache_dir=tmp_path, stablehlo_version=version)
+        assert error.value.code == "unsupported_stablehlo_version"
+        path.write_text(raw.replace(interop.STABLEHLO_VERSION, version), encoding="utf-8")
+        with pytest.raises(ReceiptVerificationError) as error:
+            cache.get(artifact.cache_key, hmac_key=key)
+        assert error.value.code == "unsupported_stablehlo_version"
+
+
+def test_cache_io_errors_are_typed(tmp_path: Path) -> None:
+    artifact = compile_workload_with_receipt(_cse_dce_workload())
+    cache = IncrementalReceiptCache(tmp_path)
+    (tmp_path / f"{artifact.cache_key}.json").mkdir()
+    with pytest.raises(ReceiptVerificationError) as error:
+        cache.put(artifact)
+    assert error.value.code == "cache_write_failed"
+    with pytest.raises(ReceiptVerificationError) as error:
+        cache.get(artifact.cache_key)
+    assert error.value.code == "corrupt_cache_entry"
+
+
+def test_canonical_keys_across_rust_ssa_and_whitespace(tmp_path: Path) -> None:
+    workload = Workload(
+        identifier="canonical",
+        seed=7,
+        inputs=(InputSpec("x", (2,), dtype="float32"),),
+        nodes=(Node("neg", ("x",), "arg0"),),
+        outputs=("arg0", "x"),
+    )
+    artifact = compile_workload_with_receipt(
+        workload, cache_dir=tmp_path, allow_python_fallback=False
+    )
+    canonical, _, _ = interop._emit_canonical_mlir_and_cost(workload)
+    binary = interop.find_xlaxiom_compile_binary()
+    assert binary is not None
+    renamed = canonical.replace("%arg0", "%input").replace("%v0", "%result")
+    result = subprocess.run(
+        [str(binary), "--mlir", "-"],
+        check=True,
+        input=("// legacy\n" + renamed).replace("\n", "\r\n").encode(),
+        capture_output=True,
+    )
+    parsed = parse_canonical_json(result.stdout.strip())
+    assert isinstance(parsed, dict)
+    rust = CompilationReceipt.from_json_value(parsed["receipt"])
+    assert rust == artifact.receipt
+    assert rust.source_ir_sha256 == hashlib.sha256(canonical.encode()).hexdigest()
+    assert parsed["optimized_mlir"] == canonical
+    contract = rust.precision_contract.to_canonical_json()
+    assert artifact.cache_key == hashlib.sha256(f"{canonical}\n{contract}".encode()).hexdigest()
+    cached = compile_workload_with_receipt(replace(workload, seed=8), cache_dir=tmp_path)
+    assert cached.cache_hit and cached.cache_key == artifact.cache_key
+    assert cached.workload_sha256 == replace(workload, seed=8).digest()
+    # Shared with Rust's python_multi_output_cache_vector.
+    assert artifact.cache_key == "8b81c7e37a1098d56142fc2163b31e1e3807543f4c27aa67519a45953bf6f322"
+    assert (
+        rust.source_ir_sha256 == "aa78d2d73d4b45d125aa3a661951f791891e1d1e5355f236193062b0436811a3"
+    )
+
+
+def test_cache_policy_errors_even_on_miss(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cache = IncrementalReceiptCache(tmp_path)
+    with pytest.raises(ReceiptVerificationError) as error:
+        cache.get("0" * 64, require_hmac=True)
+    assert error.value.code == "missing_hmac_key"
+    with pytest.raises(ReceiptVerificationError) as error:
+        cache.get("0" * 64, hmac_key=b"")
+    assert error.value.code == "empty_hmac_key"
+    monkeypatch.setenv("XLAXIOM_COMPILE_BIN", str(tmp_path / "missing"))
+    with pytest.raises(ReceiptVerificationError) as error:
+        compile_workload_with_receipt(_cse_dce_workload(), cache_dir=tmp_path)
+    assert error.value.code == "compiler_unavailable"
+    assert not list(tmp_path.iterdir())
+
+
+def test_cache_string_boundaries() -> None:
+    prefix = "a" * 4096 + "\u2603"
+    for control in range(32):
+        with pytest.raises(ReceiptVerificationError) as error:
+            parse_canonical_json(f'"{prefix}{chr(control)}"')
+        assert error.value.code == "unescaped_control_char"
+    text = prefix + '\n"\\\t' + prefix
+    assert parse_canonical_json(to_canonical_json(text)) == text
+
+
+def test_compiler_skew_cannot_populate_cache(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binary = interop.find_xlaxiom_compile_binary()
+    assert binary is not None
+    workload = _cse_dce_workload()
+    canonical, _, _ = interop._emit_canonical_mlir_and_cost(workload)
+    result = subprocess.run(
+        [str(binary), "--mlir", "-"], check=True, input=canonical.encode(), capture_output=True
+    )
+    response = parse_canonical_json(result.stdout.strip())
+    assert isinstance(response, dict)
+    response["stablehlo_version"] = "2.0.0"
+
+    def skewed(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 0, stdout=to_canonical_json(response))
+
+    monkeypatch.setattr(subprocess, "run", skewed)
+    with pytest.raises(ReceiptVerificationError) as error:
+        compile_workload_with_receipt(workload, cache_dir=tmp_path)
+    assert error.value.code == "unsupported_stablehlo_version"
+    assert not list(tmp_path.iterdir())

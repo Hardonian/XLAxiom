@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TypeAlias
@@ -17,6 +18,7 @@ PASS_WITNESS_DOMAIN = b"xlaxiom.pass_witness.v1\x00"
 RECEIPT_DOMAIN = b"xlaxiom.receipt.v1\x00"
 VALID_DTYPES: frozenset[str] = frozenset({"f16", "bf16", "f32", "f64", "i32", "i64", "i1"})
 MAX_JSON_DEPTH = 64
+_STRING_BOUNDARY = re.compile(r'["\\\x00-\x1f]')
 U64_MAX = (1 << 64) - 1
 
 JsonScalar: TypeAlias = None | bool | int | str
@@ -235,6 +237,12 @@ class _StrictJsonParser:
         self.pos += 1
         chars: list[str] = []
         while self.pos < self.length:
+            # Scan ordinary text in bulk. Escapes and controls still use the strict checks below.
+            boundary = _STRING_BOUNDARY.search(self.text, self.pos)
+            if boundary is None:
+                break
+            chars.append(self.text[self.pos : boundary.start()])
+            self.pos = boundary.start()
             ch = self.text[self.pos]
             if ch == '"':
                 self.pos += 1
@@ -299,13 +307,10 @@ class _StrictJsonParser:
                     f"invalid JSON escape '\\{esc}' at offset {esc_offset}",
                 )
 
-            if ord(ch) < 0x20:
-                raise ReceiptVerificationError(
-                    "unescaped_control_char",
-                    f"unescaped control character 0x{ord(ch):02x} at offset {self.pos}",
-                )
-            chars.append(ch)
-            self.pos += 1
+            raise ReceiptVerificationError(
+                "unescaped_control_char",
+                f"unescaped control character 0x{ord(ch):02x} at offset {self.pos}",
+            )
 
         raise ReceiptVerificationError(
             "invalid_json_syntax",
