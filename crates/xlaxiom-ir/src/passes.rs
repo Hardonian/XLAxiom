@@ -40,15 +40,25 @@ pub fn run_passes(module: &Module, passes: &[&dyn CompilerPass]) -> Result<Modul
 #[derive(Debug, Clone, Default)]
 pub struct ShardyPropagationAndCollectivePass {
     omit_all_reduce_for_mutation_test: bool,
+    iteration_limit: Option<usize>,
 }
 
 impl ShardyPropagationAndCollectivePass {
     /// Creates a sound [`ShardyPropagationAndCollectivePass`].
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            omit_all_reduce_for_mutation_test: false,
+        Self::default()
+    }
+
+    /// Caps the default propagation budget. A partial result is never lowered.
+    pub fn with_iteration_limit(limit: usize) -> Result<Self, IrError> {
+        if limit == 0 {
+            return Err(IrError::ZeroShardingIterations);
         }
+        Ok(Self {
+            iteration_limit: Some(limit),
+            ..Self::default()
+        })
     }
 
     /// Fault-injection constructor that deliberately omits `SdyAllReduce` emission.
@@ -59,6 +69,7 @@ impl ShardyPropagationAndCollectivePass {
     pub fn with_omitted_all_reduce_mutation() -> Self {
         Self {
             omit_all_reduce_for_mutation_test: true,
+            ..Self::default()
         }
     }
 }
@@ -112,8 +123,11 @@ impl CompilerPass for ShardyPropagationAndCollectivePass {
             is_input: &is_input,
             working: &mut working,
         };
-        let max_iters = module.ops.len().saturating_add(2).max(2);
-        for _ in 0..max_iters {
+        let budget = module.ops.len().saturating_add(2);
+        let max_iters = self
+            .iteration_limit
+            .map_or(budget, |limit| limit.min(budget));
+        for iteration in 1..=max_iters {
             let mut changed = false;
             for op in &module.ops {
                 changed |= propagate_one_op(op, &mut prop_ctx);
@@ -121,11 +135,25 @@ impl CompilerPass for ShardyPropagationAndCollectivePass {
             if !changed {
                 break;
             }
+            if iteration == max_iters {
+                return Err(IrError::ShardingDidNotConverge(max_iters));
+            }
         }
 
         // Step 2: Materialize closed target shardings on operations and emit collectives/reshards.
         let mut new_ops = Vec::with_capacity(module.ops.len() * 2);
-        let mut next_id = module.next_value_id().0;
+        // At most two operand reshards, one operation, a collective and an output reshard.
+        let last = module
+            .inputs
+            .iter()
+            .map(|arg| arg.id.0)
+            .chain(module.ops.iter().map(|op| op.result.0))
+            .max()
+            .unwrap_or(0);
+        let mut next_id = last.checked_add(1).ok_or(IrError::ValueIdOverflow)?;
+        if module.ops.len() > (usize::MAX - next_id) / 5 {
+            return Err(IrError::ValueIdOverflow);
+        }
         let mut remap: BTreeMap<ValueId, ValueId> = BTreeMap::new();
         let mut runtime_sharding: BTreeMap<ValueId, TensorSharding> = BTreeMap::new();
 

@@ -4,13 +4,13 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
@@ -30,6 +30,17 @@ from .stablehlo import _DTYPE_TO_MLIR, _mlir_type, export_stablehlo
 from .storage import atomic_write_text
 
 COMPILE_SCHEMA_VERSION = "xlaxiom.compile.v1"
+# Local text subset. This is not a VHLO portable artifact version.
+STABLEHLO_VERSION = "1.0.0"
+
+
+def _check_version(version: object) -> None:
+    if version != STABLEHLO_VERSION:
+        raise ReceiptVerificationError(
+            "unsupported_stablehlo_version",
+            f"Expected StableHLO text profile {STABLEHLO_VERSION}, received {version!r}",
+        )
+
 
 _BINARY_OP_MAP: dict[str, str] = {
     "add": "stablehlo.add",
@@ -184,7 +195,9 @@ def default_precision_contract(workload: Workload, *, max_ulp: int = 0) -> Preci
     """Construct the canonical `PrecisionContract` matching Rust `xlaxiom-compile`."""
     workload.validate()
     shapes: dict[str, tuple[int, ...]] = {inp.name: inp.shape for inp in workload.inputs}
-    np_dtypes: dict[str, np.dtype[Any]] = {inp.name: np.dtype(inp.dtype) for inp in workload.inputs}
+    np_dtypes: dict[str, np.dtype[np.generic]] = {
+        inp.name: np.dtype(inp.dtype) for inp in workload.inputs
+    }
     for node in workload.nodes:
         shapes[node.output] = infer_shape(node, shapes)
         np_dtypes[node.output] = infer_dtype(node, np_dtypes)
@@ -219,7 +232,7 @@ def _emit_canonical_mlir_and_cost(workload: Workload) -> tuple[str, ModuleCostRe
     workload.validate()
     shapes: dict[str, tuple[int, ...]] = {}
     dtypes: dict[str, str] = {}
-    np_dtypes: dict[str, np.dtype[Any]] = {}
+    np_dtypes: dict[str, np.dtype[np.generic]] = {}
     ssa_map: dict[str, str] = {}
     value_bytes: dict[str, int] = {}
 
@@ -488,6 +501,39 @@ def _emit_canonical_mlir_and_cost(workload: Workload) -> tuple[str, ModuleCostRe
     return canonical_mlir, report, needs_canonical_input
 
 
+def _verify_cache_artifact(
+    artifact: CompiledWorkloadArtifact,
+    hmac_key: bytes | None,
+    expected_source: str | None = None,
+    require_hmac: bool = False,
+) -> None:
+    receipt = artifact.receipt
+    if hmac_key == b"":
+        raise ReceiptVerificationError("empty_hmac_key", "Supply a nonempty HMAC key")
+    try:
+        source = hashlib.sha256(artifact.source_mlir.encode()).hexdigest()
+        target = hashlib.sha256(artifact.optimized_mlir.encode()).hexdigest()
+    except UnicodeEncodeError as exc:
+        raise ReceiptVerificationError("invalid_utf8", "Cache MLIR must be UTF-8 text") from exc
+    if source != receipt.source_ir_sha256:
+        raise ReceiptVerificationError(
+            "source_hash_mismatch",
+            "Cached source MLIR differs from the receipt. Rebuild the entry.",
+        )
+    receipt.verify(
+        expected_source_ir_sha256=expected_source,
+        expected_target_ir_sha256=target,
+        expected_mesh_commitment_sha256=hashlib.sha256(b"").hexdigest(),
+        hmac_key=hmac_key,
+        require_hmac=require_hmac or receipt.hmac_sha256_tag is not None,
+    )
+    if compute_cache_key(artifact.source_mlir, receipt.precision_contract) != artifact.cache_key:
+        raise ReceiptVerificationError("cache_key_mismatch", "Source or precision policy changed")
+    fallback = any(p.pass_name == "python-fallback-identity" for p in receipt.passes)
+    if artifact.engine != ("python-fallback" if fallback else "xlaxiom-compile-rust"):
+        raise ReceiptVerificationError("engine_mismatch", "Compiler does not match receipt passes")
+
+
 class IncrementalReceiptCache:
     """Content-addressed, fail-closed receipt and compiled-MLIR cache."""
 
@@ -507,18 +553,23 @@ class IncrementalReceiptCache:
     ) -> CompiledWorkloadArtifact | None:
         """Load and strictly verify a cached artifact; fail closed on any tampering."""
         path = self._entry_path(cache_key)
-        if not path.exists():
-            return None
-
+        if hmac_key == b"":
+            raise ReceiptVerificationError("empty_hmac_key", "Supply a nonempty HMAC key")
+        if require_hmac and hmac_key is None:
+            raise ReceiptVerificationError(
+                "missing_hmac_key", "Supply a key for authenticated reads"
+            )
         try:
-            raw_text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as exc:
+            raw_bytes = path.read_bytes()
+        except FileNotFoundError:
+            return None
+        except OSError as exc:
             raise ReceiptVerificationError(
                 "corrupt_cache_entry",
                 f"failed to read cached receipt artifact {path}: {exc}",
             ) from exc
 
-        parsed = parse_canonical_json(raw_text)
+        parsed = parse_canonical_json(raw_bytes)
         if not isinstance(parsed, dict):
             raise ReceiptVerificationError(
                 "corrupt_cache_entry",
@@ -542,6 +593,8 @@ class IncrementalReceiptCache:
                     f"missing required JSON field {field!r} in cached artifact",
                 )
 
+        # Legacy entries still have to prove their canonical source bytes.
+        _check_version(mapping.pop("stablehlo_version", STABLEHLO_VERSION))
         stored_key = _require_str(mapping.pop("cache_key"), "cache.cache_key")
         if stored_key != cache_key:
             raise ReceiptVerificationError(
@@ -571,15 +624,7 @@ class IncrementalReceiptCache:
 
         # The enclosing canonical parser already validated the nested JSON.
         receipt = CompilationReceipt.from_json_value(receipt_val)
-        effective_require_hmac = hmac_key is not None if require_hmac is None else require_hmac
-        receipt.verify(
-            expected_target_ir_sha256=hashlib.sha256(optimized_mlir.encode("utf-8")).hexdigest(),
-            expected_source_ir_sha256=expected_source_ir_sha256,
-            hmac_key=hmac_key,
-            require_hmac=effective_require_hmac,
-        )
-
-        return CompiledWorkloadArtifact(
+        artifact = CompiledWorkloadArtifact(
             workload_sha256=workload_sha256,
             cache_key=cache_key,
             source_mlir=source_mlir,
@@ -591,10 +636,21 @@ class IncrementalReceiptCache:
             engine=engine,
         )
 
-    def put(self, artifact: CompiledWorkloadArtifact) -> Path:
+        _verify_cache_artifact(artifact, hmac_key, expected_source_ir_sha256, bool(require_hmac))
+        if artifact.engine == "python-fallback":
+            logging.getLogger(__name__).warning(
+                "cached_python_fallback: using a verified Python identity receipt"
+            )
+        return artifact
+
+    def put(self, artifact: CompiledWorkloadArtifact, *, hmac_key: bytes | None = None) -> Path:
         """Atomically persist a verified `CompiledWorkloadArtifact` to the cache."""
         validated_key = _validate_lower_hex32(artifact.cache_key, "artifact.cache_key")
+        _verify_cache_artifact(artifact, hmac_key)
+        ModuleCostReport.from_json_value(artifact.cost_before.to_json_value())
+        ModuleCostReport.from_json_value(artifact.cost_after.to_json_value())
         payload: dict[str, JsonValue] = {
+            "stablehlo_version": STABLEHLO_VERSION,
             "cache_key": validated_key,
             "cost_after": artifact.cost_after.to_json_value(),
             "cost_before": artifact.cost_before.to_json_value(),
@@ -606,7 +662,12 @@ class IncrementalReceiptCache:
                 artifact.workload_sha256, "artifact.workload_sha256"
             ),
         }
-        return atomic_write_text(self._entry_path(validated_key), to_canonical_json(payload))
+        try:
+            return atomic_write_text(self._entry_path(validated_key), to_canonical_json(payload))
+        except OSError as exc:
+            raise ReceiptVerificationError(
+                "cache_write_failed", f"Cannot save cache entry in {self.cache_dir}: {exc}"
+            ) from exc
 
 
 def find_xlaxiom_compile_binary() -> Path | None:
@@ -616,6 +677,9 @@ def find_xlaxiom_compile_binary() -> Path | None:
         candidate = Path(env_override)
         if candidate.is_file():
             return candidate
+        raise ReceiptVerificationError(
+            "compiler_unavailable", "XLAXIOM_COMPILE_BIN does not point to a compiler file"
+        )
 
     which_path = shutil.which("xlaxiom-compile")
     if which_path:
@@ -647,11 +711,13 @@ def compile_workload_with_receipt(
     cache_dir: str | Path | None = None,
     hmac_key: bytes | None = None,
     allow_python_fallback: bool = True,
+    stablehlo_version: str = STABLEHLO_VERSION,
 ) -> CompiledWorkloadArtifact:
     """Compile `workload` via Rust `xlaxiom-compile` (or Python fallback) and verify its receipt."""
+    _check_version(stablehlo_version)
     workload.validate()
     if hmac_key is not None and len(hmac_key) == 0:
-        raise ValueError("hmac_key must not be empty when provided")
+        raise ReceiptVerificationError("empty_hmac_key", "hmac_key must not be empty when provided")
 
     workload_sha256 = workload.digest()
     source_mlir = export_stablehlo(workload)
@@ -669,7 +735,8 @@ def compile_workload_with_receipt(
             hmac_key=hmac_key,
         )
         if cached is not None:
-            return cached
+            # Different workload labels and seeds may share the same canonical IR.
+            return replace(cached, workload_sha256=workload_sha256)
 
     binary = find_xlaxiom_compile_binary()
     if binary is not None:
@@ -678,17 +745,28 @@ def compile_workload_with_receipt(
             cmd.extend(["--hmac-key-hex", hmac_key.hex()])
 
         mlir_input = canonical_mlir if needs_canonical_input else source_mlir
-        proc = subprocess.run(
-            cmd,
-            input=mlir_input,
-            text=True,
-            encoding="utf-8",
-            capture_output=True,
-            check=False,
+        mlir_input = mlir_input.replace(
+            "module @xlaxiom {",
+            f'module @xlaxiom attributes {{xlaxiom.stablehlo_version = "{stablehlo_version}"}} {{',
+            1,
         )
+        try:
+            proc = subprocess.run(
+                cmd,
+                input=mlir_input,
+                text=True,
+                encoding="utf-8",
+                capture_output=True,
+                check=False,
+            )
+        except (OSError, UnicodeError) as exc:
+            raise ReceiptVerificationError(
+                "compiler_io_error", "Cannot run the compiler or decode its output"
+            ) from exc
         if proc.returncode != 0:
-            raise RuntimeError(
-                f"xlaxiom-compile failed with exit code {proc.returncode}: {proc.stderr.strip()}"
+            raise ReceiptVerificationError(
+                "compiler_rejected_mlir",
+                f"xlaxiom-compile failed with exit code {proc.returncode}: {proc.stderr.strip()}",
             )
 
         parsed = parse_canonical_json(proc.stdout.strip())
@@ -715,6 +793,8 @@ def compile_workload_with_receipt(
         cost_after = ModuleCostReport.from_json_value(
             mapping.get("cost_after"), context="compile_output.cost_after"
         )
+        if "stablehlo_version" in mapping:
+            _check_version(mapping["stablehlo_version"])
         receipt_val = mapping.get("receipt")
         expected_target_ir_sha256 = hashlib.sha256(optimized_mlir.encode("utf-8")).hexdigest()
         receipt = verify_receipt_json(
@@ -729,7 +809,7 @@ def compile_workload_with_receipt(
         artifact = CompiledWorkloadArtifact(
             workload_sha256=workload_sha256,
             cache_key=cache_key,
-            source_mlir=source_mlir,
+            source_mlir=canonical_mlir,
             optimized_mlir=optimized_mlir,
             cost_before=cost_before,
             cost_after=cost_after,
@@ -742,6 +822,9 @@ def compile_workload_with_receipt(
             raise FileNotFoundError(
                 "xlaxiom-compile binary not found and allow_python_fallback=False"
             )
+        logging.getLogger(__name__).warning(
+            "python_fallback: Rust compiler unavailable, using Python identity compilation"
+        )
         receipt = CompilationReceipt.build(
             source_ir_sha256=expected_source_ir_sha256,
             mesh_commitment_sha256=expected_mesh_sha256,
@@ -770,7 +853,7 @@ def compile_workload_with_receipt(
         artifact = CompiledWorkloadArtifact(
             workload_sha256=workload_sha256,
             cache_key=cache_key,
-            source_mlir=source_mlir,
+            source_mlir=canonical_mlir,
             optimized_mlir=canonical_mlir,
             cost_before=py_cost,
             cost_after=py_cost,
@@ -780,6 +863,6 @@ def compile_workload_with_receipt(
         )
 
     if cache is not None:
-        cache.put(artifact)
+        cache.put(artifact, hmac_key=hmac_key)
 
     return artifact

@@ -60,6 +60,16 @@ pub enum IrError {
     },
     /// Total device count in a Shardy mesh overflows `usize`.
     MeshOverflow(String),
+    /// A declared mesh must contain at least one axis.
+    EmptyMesh(String),
+    /// No propagation steps were allowed.
+    ZeroShardingIterations,
+    /// Lowering cannot allocate fresh SSA IDs for this input.
+    ValueIdOverflow,
+    /// Sharding propagation exhausted its bounded iteration budget.
+    ShardingDidNotConverge(usize),
+    /// The declared StableHLO text profile is unsupported.
+    UnsupportedStablehloVersion(String),
     /// Module has no output values.
     EmptyOutputs,
     /// Mesh axis used more than once in the same `TensorSharding`.
@@ -208,6 +218,11 @@ impl fmt::Display for IrError {
                     "invalid size {size} for axis {axis:?} in Shardy mesh @{mesh}"
                 )
             }
+            Self::ZeroShardingIterations => write!(f, "sharding needs at least one iteration"),
+            Self::ValueIdOverflow => write!(f, "no room for new SSA values; renumber input values"),
+            Self::EmptyMesh(name) => write!(f, "mesh @{name} needs at least one axis"),
+            Self::ShardingDidNotConverge(n) => write!(f, "sharding did not stabilize in {n} iterations"),
+            Self::UnsupportedStablehloVersion(v) => write!(f, "unsupported StableHLO text version {v:?}, expected {}", crate::mlir::STABLEHLO_VERSION),
             Self::MeshOverflow(name) => write!(f, "device count overflows usize in mesh @{name}"),
             Self::EmptyOutputs => write!(f, "module must return at least one output value"),
             Self::DuplicateAxisInSharding { mesh, axis } => {
