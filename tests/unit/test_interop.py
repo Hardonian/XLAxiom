@@ -363,11 +363,59 @@ def test_compiler_skew_cannot_populate_cache(
     assert isinstance(response, dict)
     response["stablehlo_version"] = "2.0.0"
 
-    def skewed(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(args, 0, stdout=to_canonical_json(response))
+    def skewed(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(
+            args, 0, stdout=to_canonical_json(response).encode("utf-8"), stderr=b""
+        )
 
     monkeypatch.setattr(subprocess, "run", skewed)
     with pytest.raises(ReceiptVerificationError) as error:
         compile_workload_with_receipt(workload, cache_dir=tmp_path)
     assert error.value.code == "unsupported_stablehlo_version"
     assert not list(tmp_path.iterdir())
+
+
+def test_hmac_key_never_appears_in_process_args_or_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binary = interop.find_xlaxiom_compile_binary()
+    assert binary is not None
+    secret_key = b"ultra-sensitive-hmac-signing-key-999"
+    secret_hex = secret_key.hex()
+    observed_cmds: list[list[str]] = []
+    real_run = subprocess.run
+
+    def spy_run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        observed_cmds.append(list(args))
+        return real_run(args, **kwargs)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(subprocess, "run", spy_run)
+    artifact = compile_workload_with_receipt(
+        _cse_dce_workload(),
+        cache_dir=tmp_path,
+        hmac_key=secret_key,
+        allow_python_fallback=False,
+    )
+    assert artifact.engine == "xlaxiom-compile-rust"
+    assert len(observed_cmds) == 1
+    cmd = observed_cmds[0]
+    assert "--hmac-key-stdin" in cmd
+    assert "--hmac-key-hex" not in cmd
+    joined = " ".join(cmd)
+    assert secret_hex not in joined
+    assert secret_key.decode("utf-8") not in joined
+
+    # Compiler error messages must never echo the secret key or its hex representation.
+    def fail_run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(args, 1, stdout=b"", stderr=b"error: parse failed")
+
+    monkeypatch.setattr(subprocess, "run", fail_run)
+    with pytest.raises(ReceiptVerificationError) as exc_info:
+        compile_workload_with_receipt(
+            _cse_dce_workload(),
+            hmac_key=secret_key,
+            allow_python_fallback=False,
+        )
+    msg = str(exc_info.value)
+    assert secret_hex not in msg
+    assert secret_key.decode("utf-8") not in msg

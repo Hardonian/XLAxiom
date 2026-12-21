@@ -8,9 +8,10 @@ use xlaxiom_core::{DType, Shape};
 
 use crate::abi::{
     PJRT_Api, PJRT_Api_Version, PJRT_Buffer, PJRT_Buffer_FromHostBuffer_Args,
-    PJRT_Buffer_ToHostBuffer_Args, PJRT_Buffer_Type, PJRT_Client, PJRT_Client_Create_Args,
-    PJRT_Error, PJRT_Error_Code, PJRT_Executable_Receipt_Args, PJRT_LoadedExecutable,
-    PJRT_LoadedExecutable_Execute_Args, PJRT_Program_Compile_Args, PJRT_MAX_RANK,
+    PJRT_Buffer_ToHostBuffer_Args, PJRT_Buffer_Type, PJRT_Capability_Query_Args, PJRT_Client,
+    PJRT_Client_Create_Args, PJRT_Error, PJRT_Error_Code, PJRT_Executable_Receipt_Args,
+    PJRT_LoadedExecutable, PJRT_LoadedExecutable_Execute_Args, PJRT_Program_Compile_Args,
+    PJRT_MAX_RANK,
 };
 
 /// Marker trait for `#[repr(C)]` PJRT ABI structs whose first field at offset 0 is `struct_size: usize`.
@@ -48,6 +49,7 @@ impl_abi_sized_struct!(
     PJRT_Program_Compile_Args,
     PJRT_LoadedExecutable_Execute_Args,
     PJRT_Executable_Receipt_Args,
+    PJRT_Capability_Query_Args,
     PJRT_Api,
 );
 

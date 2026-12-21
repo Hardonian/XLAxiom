@@ -29,18 +29,21 @@ pub mod validate;
 
 pub use abi::{
     PJRT_Api, PJRT_Api_Version, PJRT_Buffer, PJRT_Buffer_FromHostBuffer_Args,
-    PJRT_Buffer_ToHostBuffer_Args, PJRT_Buffer_Type, PJRT_Client, PJRT_Client_Create_Args,
-    PJRT_Error, PJRT_Error_Code, PJRT_Executable_Receipt_Args, PJRT_LoadedExecutable,
-    PJRT_LoadedExecutable_Execute_Args, PJRT_Platform_Kind, PJRT_Program_Compile_Args,
-    PJRT_API_MAJOR, PJRT_API_MINOR, PJRT_MAX_RANK,
+    PJRT_Buffer_ToHostBuffer_Args, PJRT_Buffer_Type, PJRT_Capability_Query_Args, PJRT_Client,
+    PJRT_Client_Create_Args, PJRT_Error, PJRT_Error_Code, PJRT_Executable_Receipt_Args,
+    PJRT_LoadedExecutable, PJRT_LoadedExecutable_Execute_Args, PJRT_Platform_Kind,
+    PJRT_Program_Compile_Args, PjrtCapabilityQueryFn, PJRT_API_MAJOR, PJRT_API_MINOR,
+    PJRT_CAPABILITY_QUERY_ABI_VERSION, PJRT_MAX_RANK,
 };
 pub use entrypoints::{
     xlaxiom_pjrt_api_version, xlaxiom_pjrt_buffer_destroy, xlaxiom_pjrt_buffer_from_host,
-    xlaxiom_pjrt_buffer_to_host, xlaxiom_pjrt_client_create, xlaxiom_pjrt_client_destroy,
-    xlaxiom_pjrt_executable_destroy, xlaxiom_pjrt_executable_execute,
+    xlaxiom_pjrt_buffer_to_host, xlaxiom_pjrt_capability_query, xlaxiom_pjrt_client_create,
+    xlaxiom_pjrt_client_destroy, xlaxiom_pjrt_executable_destroy, xlaxiom_pjrt_executable_execute,
     xlaxiom_pjrt_executable_receipt_digest, xlaxiom_pjrt_program_compile, GetPjrtApi, PJRT_API,
 };
-pub use safe::{SafePjrtBuffer, SafePjrtClient, SafePjrtExecutable, SramExecuteMetrics};
+pub use safe::{
+    query_pjrt_capabilities, SafePjrtBuffer, SafePjrtClient, SafePjrtExecutable, SramExecuteMetrics,
+};
 pub use sram::{SramArena, SramZeroable};
 pub use validate::{
     checked_dims_byte_len, ffi_firewall, ranges_are_disjoint, validate_args_const_ptr,

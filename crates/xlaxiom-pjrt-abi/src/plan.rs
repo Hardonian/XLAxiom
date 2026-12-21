@@ -8,7 +8,7 @@ use xlaxiom_core::{bf16_bits_to_f32, f32_to_bf16_bits_rne, sha256, DType};
 use xlaxiom_ir::{
     emit_mlir, f16_bits_to_f32, f32_to_f16_bits_rne, parse_mlir, verify_module,
     CommonSubexpressionEliminationPass, CompilerPass, DeadCodeEliminationPass,
-    Ieee754SafeAlgebraicSimplifyPass, LiteralData, Module, OpKind, ReduceKind,
+    Ieee754SafeAlgebraicSimplifyPass, IrError, LiteralData, Module, OpKind, ReduceKind,
     ShardyPropagationAndCollectivePass,
 };
 use xlaxiom_receipt::{CompilationReceipt, PassRecord, PrecisionContract};
@@ -225,9 +225,54 @@ fn mesh_commitment(module: &Module) -> [u8; 32] {
     sha256(canonical.as_bytes())
 }
 
+/// Exhaustively maps every [`IrError`] variant to a stable [`PJRT_Error_Code`].
+///
+/// Intentionally avoids a wildcard `_` arm so adding a new `IrError` variant in `xlaxiom-ir`
+/// forces an explicit ABI mapping review here at compile time.
+pub(crate) fn map_ir_error_to_pjrt(err: &IrError) -> PJRT_Error_Code {
+    match err {
+        IrError::UnsupportedStablehloVersion(_) => PJRT_Error_Code::Unimplemented,
+        IrError::MeshOverflow(_)
+        | IrError::ValueIdOverflow
+        | IrError::ShardingDidNotConverge(_) => PJRT_Error_Code::ResourceExhausted,
+        IrError::PassError { .. } | IrError::InterpError(_) | IrError::FuzzFailure(_) => {
+            PJRT_Error_Code::Internal
+        }
+        IrError::Core(_)
+        | IrError::InvalidIdentifier { .. }
+        | IrError::DuplicateValueId(_)
+        | IrError::UndefinedValueId(_)
+        | IrError::NonDominatedUse { .. }
+        | IrError::DuplicateMeshName(_)
+        | IrError::UnknownMesh(_)
+        | IrError::DuplicateMeshAxis { .. }
+        | IrError::UnknownMeshAxis { .. }
+        | IrError::InvalidMeshAxisSize { .. }
+        | IrError::EmptyMesh(_)
+        | IrError::ZeroShardingIterations
+        | IrError::EmptyOutputs
+        | IrError::DuplicateAxisInSharding { .. }
+        | IrError::ShardingRankMismatch { .. }
+        | IrError::DimensionNotDivisible { .. }
+        | IrError::TypeMismatch { .. }
+        | IrError::UnsupportedDType { .. }
+        | IrError::InvalidTranspose { .. }
+        | IrError::InvalidDotGeneral { .. }
+        | IrError::InvalidReshape { .. }
+        | IrError::InvalidBroadcast { .. }
+        | IrError::InvalidReduction { .. }
+        | IrError::InvalidShardyOp { .. }
+        | IrError::LiteralCountMismatch { .. }
+        | IrError::LiteralDTypeMismatch { .. }
+        | IrError::InvalidBoolLiteral(_)
+        | IrError::MlirParseError { .. }
+        | IrError::DivisionByZero => PJRT_Error_Code::InvalidArgument,
+    }
+}
+
 pub(crate) fn compile_mlir_and_seal(mlir_text: &str) -> Result<ExecutablePayload, PJRT_Error_Code> {
-    let source_mod = parse_mlir(mlir_text).map_err(|_| PJRT_Error_Code::InvalidArgument)?;
-    verify_module(&source_mod).map_err(|_| PJRT_Error_Code::InvalidArgument)?;
+    let source_mod = parse_mlir(mlir_text).map_err(|err| map_ir_error_to_pjrt(&err))?;
+    verify_module(&source_mod).map_err(|err| map_ir_error_to_pjrt(&err))?;
 
     let source_ir_sha256 = sha256(emit_mlir(&source_mod).as_bytes());
     let mesh_sha256 = mesh_commitment(&source_mod);
@@ -241,8 +286,10 @@ pub(crate) fn compile_mlir_and_seal(mlir_text: &str) -> Result<ExecutablePayload
     let mut current = source_mod;
     let mut pass_records = Vec::with_capacity(passes.len());
     for pass in passes {
-        current = pass.run(&current).map_err(|_| PJRT_Error_Code::Internal)?;
-        verify_module(&current).map_err(|_| PJRT_Error_Code::Internal)?;
+        current = pass
+            .run(&current)
+            .map_err(|err| map_ir_error_to_pjrt(&err))?;
+        verify_module(&current).map_err(|err| map_ir_error_to_pjrt(&err))?;
         let out_sha = sha256(emit_mlir(&current).as_bytes());
         pass_records.push(PassRecord {
             pass_name: pass.name().to_string(),

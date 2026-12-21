@@ -19,6 +19,9 @@ pub const PJRT_API_MAJOR: i32 = 0;
 /// XLAxiom PJRT C API minor version.
 pub const PJRT_API_MINOR: i32 = 64;
 
+/// ABI version for [`PJRT_Capability_Query_Args`] forward-compatible negotiation.
+pub const PJRT_CAPABILITY_QUERY_ABI_VERSION: u32 = 1;
+
 /// PJRT status / error codes mirroring OpenXLA `PJRT_Error_Code`.
 #[repr(i32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -508,6 +511,78 @@ impl PJRT_Executable_Receipt_Args {
     }
 }
 
+/// Forward-compatible, versioned capability query struct for `xlaxiom_pjrt_capability_query`.
+///
+/// All returned string pointers reference immutable `'static` UTF-8 byte slices with zero
+/// heap allocation and remain valid for the lifetime of the loaded plugin.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PJRT_Capability_Query_Args {
+    pub struct_size: usize,
+    pub abi_version: u32,
+    pub stablehlo_text_min_major: u32,
+    pub stablehlo_text_min_minor: u32,
+    pub stablehlo_text_min_patch: u32,
+    pub stablehlo_text_max_major: u32,
+    pub stablehlo_text_max_minor: u32,
+    pub stablehlo_text_max_patch: u32,
+    pub vhlo_backward_compat_years: u8,
+    pub vhlo_forward_compat_years: u8,
+    pub vhlo_bytecode_supported: bool,
+    pub _reserved: u8,
+    pub stablehlo_text_profile: *const u8,
+    pub stablehlo_text_profile_len: usize,
+    pub receipt_schema_version: *const u8,
+    pub receipt_schema_version_len: usize,
+    pub paired_cache_schema_version: *const u8,
+    pub paired_cache_schema_version_len: usize,
+    pub in_toto_statement_type: *const u8,
+    pub in_toto_statement_type_len: usize,
+    pub compile_schema_version: *const u8,
+    pub compile_schema_version_len: usize,
+}
+
+impl PJRT_Capability_Query_Args {
+    /// Initializes capability query arguments with current `struct_size` and `abi_version`.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            struct_size: size_of::<Self>(),
+            abi_version: PJRT_CAPABILITY_QUERY_ABI_VERSION,
+            stablehlo_text_min_major: 0,
+            stablehlo_text_min_minor: 0,
+            stablehlo_text_min_patch: 0,
+            stablehlo_text_max_major: 0,
+            stablehlo_text_max_minor: 0,
+            stablehlo_text_max_patch: 0,
+            vhlo_backward_compat_years: 0,
+            vhlo_forward_compat_years: 0,
+            vhlo_bytecode_supported: false,
+            _reserved: 0,
+            stablehlo_text_profile: core::ptr::null(),
+            stablehlo_text_profile_len: 0,
+            receipt_schema_version: core::ptr::null(),
+            receipt_schema_version_len: 0,
+            paired_cache_schema_version: core::ptr::null(),
+            paired_cache_schema_version_len: 0,
+            in_toto_statement_type: core::ptr::null(),
+            in_toto_statement_type_len: 0,
+            compile_schema_version: core::ptr::null(),
+            compile_schema_version_len: 0,
+        }
+    }
+}
+
+impl Default for PJRT_Capability_Query_Args {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// SAFETY: C ABI function pointer type for `xlaxiom_pjrt_capability_query`.
+pub type PjrtCapabilityQueryFn =
+    unsafe extern "C" fn(*mut PJRT_Capability_Query_Args) -> PJRT_Error_Code;
+
 // SAFETY: C ABI function pointer type for `xlaxiom_pjrt_api_version`.
 pub type PjrtApiVersionFn = unsafe extern "C" fn() -> PJRT_Api_Version;
 // SAFETY: C ABI function pointer type for `xlaxiom_pjrt_client_create`.
@@ -580,6 +655,7 @@ const _: () = {
     assert!(offset_of!(PJRT_Program_Compile_Args, struct_size) == 0);
     assert!(offset_of!(PJRT_LoadedExecutable_Execute_Args, struct_size) == 0);
     assert!(offset_of!(PJRT_Executable_Receipt_Args, struct_size) == 0);
+    assert!(offset_of!(PJRT_Capability_Query_Args, struct_size) == 0);
     assert!(offset_of!(PJRT_Api, struct_size) == 0);
 
     assert!(align_of::<PJRT_Client>() >= align_of::<usize>());
@@ -591,10 +667,15 @@ const _: () = {
     assert!(align_of::<PJRT_Program_Compile_Args>() >= align_of::<usize>());
     assert!(align_of::<PJRT_LoadedExecutable_Execute_Args>() >= align_of::<usize>());
     assert!(align_of::<PJRT_Executable_Receipt_Args>() >= align_of::<usize>());
+    assert!(align_of::<PJRT_Capability_Query_Args>() >= align_of::<usize>());
     assert!(align_of::<PJRT_Api>() >= align_of::<usize>());
 
     assert!(size_of::<PJRT_Api_Version>() >= size_of::<usize>() + 8);
     assert!(size_of::<PJRT_Error>() >= size_of::<usize>() * 2 + size_of::<*const u8>());
     assert!(size_of::<PJRT_Executable_Receipt_Args>() >= size_of::<usize>() + 32);
+    assert!(
+        size_of::<PJRT_Capability_Query_Args>()
+            >= size_of::<usize>() * 11 + size_of::<u32>() * 7 + 4
+    );
     assert!(size_of::<PJRT_Api>() >= size_of::<PJRT_Api_Version>() + size_of::<usize>() * 12);
 };

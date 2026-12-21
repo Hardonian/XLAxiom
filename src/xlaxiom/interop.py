@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import shutil
+import struct
 import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -741,24 +742,27 @@ def compile_workload_with_receipt(
     binary = find_xlaxiom_compile_binary()
     if binary is not None:
         cmd = [str(binary), "--mlir", "-"]
-        if hmac_key is not None:
-            cmd.extend(["--hmac-key-hex", hmac_key.hex()])
-
         mlir_input = canonical_mlir if needs_canonical_input else source_mlir
         mlir_input = mlir_input.replace(
             "module @xlaxiom {",
             f'module @xlaxiom attributes {{xlaxiom.stablehlo_version = "{stablehlo_version}"}} {{',
             1,
         )
+        mlir_bytes = mlir_input.encode("utf-8")
+        if hmac_key is not None:
+            cmd.append("--hmac-key-stdin")
+            stdin_payload = struct.pack(">I", len(hmac_key)) + hmac_key + mlir_bytes
+        else:
+            stdin_payload = mlir_bytes
         try:
             proc = subprocess.run(
                 cmd,
-                input=mlir_input,
-                text=True,
-                encoding="utf-8",
+                input=stdin_payload,
                 capture_output=True,
                 check=False,
             )
+            stdout_text = proc.stdout.decode("utf-8")
+            stderr_text = proc.stderr.decode("utf-8", errors="replace")
         except (OSError, UnicodeError) as exc:
             raise ReceiptVerificationError(
                 "compiler_io_error", "Cannot run the compiler or decode its output"
@@ -766,10 +770,10 @@ def compile_workload_with_receipt(
         if proc.returncode != 0:
             raise ReceiptVerificationError(
                 "compiler_rejected_mlir",
-                f"xlaxiom-compile failed with exit code {proc.returncode}: {proc.stderr.strip()}",
+                f"xlaxiom-compile failed with exit code {proc.returncode}: {stderr_text.strip()}",
             )
 
-        parsed = parse_canonical_json(proc.stdout.strip())
+        parsed = parse_canonical_json(stdout_text.strip())
         if not isinstance(parsed, dict):
             raise ReceiptVerificationError(
                 "json_type_mismatch", "xlaxiom-compile output must be a JSON object"
