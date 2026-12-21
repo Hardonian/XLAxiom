@@ -1,0 +1,251 @@
+name: Scheduled Compatibility Gates
+
+on:
+  schedule:
+    # Weekly Sunday 06:00 UTC full compatibility sweep (VHLO, PyTorch FX, GPU, Provenance).
+    - cron: "0 6 * * 0"
+  workflow_dispatch:
+    inputs:
+      run_vhlo:
+        description: "Run VHLO portable bytecode serialize/deserialize roundtrip gate"
+        required: false
+        type: boolean
+        default: true
+      run_torch_fx:
+        description: "Run PyTorch FX & patch-testing lane on CPU torch"
+        required: false
+        type: boolean
+        default: true
+      run_gpu_lane:
+        description: "Run self-hosted Linux GPU CUDA lane (requires [self-hosted, linux, gpu] runner)"
+        required: false
+        type: boolean
+        default: false
+      stablehlo_target:
+        description: "Target StableHLO/VHLO portable artifact version"
+        required: false
+        type: string
+        default: "1.0.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scheduled-compat-gates-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  vhlo-roundtrip:
+    name: VHLO Portable Bytecode Roundtrip
+    if: github.event_name == 'schedule' || inputs.run_vhlo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      STABLEHLO_TARGET: ${{ inputs.stablehlo_target || '1.0.0' }}
+      VHLO_TOOLCHAIN_VERSION: "v1.0.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo registry and build artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ubuntu-24.04-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ubuntu-24.04-cargo-
+      - name: Cache pinned stablehlo-translate toolchain
+        id: vhlo-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.local/xlaxiom-vhlo-bin
+          key: ubuntu-24.04-stablehlo-translate-${{ env.VHLO_TOOLCHAIN_VERSION }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv python install 3.12
+      - run: uv sync --python 3.12 --extra dev --frozen
+      - name: Build release xlaxiom-compile
+        run: cargo build --locked --release --bin xlaxiom-compile
+      - name: Resolve or install pinned stablehlo-translate and run VHLO roundtrip
+        shell: bash
+        env:
+          STABLEHLO_TRANSLATE_URL: ${{ vars.STABLEHLO_TRANSLATE_URL }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -p "${HOME}/.local/xlaxiom-vhlo-bin"
+          export PATH="${HOME}/.local/xlaxiom-vhlo-bin:${PATH}"
+
+          if ! command -v stablehlo-translate >/dev/null 2>&1; then
+            if [[ -n "${STABLEHLO_TRANSLATE_URL:-}" ]]; then
+              curl -fsSL "${STABLEHLO_TRANSLATE_URL}" -o "${HOME}/.local/xlaxiom-vhlo-bin/stablehlo-translate"
+              chmod +x "${HOME}/.local/xlaxiom-vhlo-bin/stablehlo-translate"
+            fi
+          fi
+
+          if ! command -v stablehlo-translate >/dev/null 2>&1; then
+            echo "ERROR: stablehlo-translate is required in scheduled/CI VHLO lane; refusing to silently report SKIPPED_ENV." >&2
+            echo "Configure vars.STABLEHLO_TRANSLATE_URL or pre-populate ~/.local/xlaxiom-vhlo-bin/stablehlo-translate." >&2
+            exit 1
+          fi
+
+          workdir="${RUNNER_TEMP}/vhlo-roundtrip"
+          mkdir -p "${workdir}"
+
+          cat > "${workdir}/fixture.mlir" <<'MLIR'
+          module @xlaxiom {
+            func.func @main(%arg0: tensor<4x4xf32>, %arg1: tensor<4x4xf32>) -> tensor<4x4xf32> {
+              %v0 = stablehlo.add %arg0, %arg1 : tensor<4x4xf32>
+              return %v0 : tensor<4x4xf32>
+            }
+          }
+          MLIR
+
+          stablehlo-translate --serialize --target="${STABLEHLO_TARGET}" \
+            "${workdir}/fixture.mlir" -o "${workdir}/fixture.vhlo.bc"
+          stablehlo-translate --deserialize \
+            "${workdir}/fixture.vhlo.bc" -o "${workdir}/roundtrip.mlir"
+
+          uv run python - "${workdir}/fixture.mlir" "${workdir}/roundtrip.mlir" "${workdir}/vhlo-summary.json" "${STABLEHLO_TARGET}" <<'PY'
+          import hashlib
+          import json
+          import subprocess
+          import sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          orig_path, rt_path, out_path, target = sys.argv[1:5]
+          compiler = Path("target/release/xlaxiom-compile").resolve(strict=True)
+
+          def compile_digest(path: str) -> dict[str, object]:
+              raw = Path(path).read_bytes()
+              proc = subprocess.run(
+                  [str(compiler), "--mlir", "-"],
+                  input=raw,
+                  capture_output=True,
+                  check=True,
+              )
+              return json.loads(proc.stdout.decode("utf-8"))
+
+          orig = compile_digest(orig_path)
+          rt = compile_digest(rt_path)
+          orig_sha = orig["receipt"]["target_ir_sha256"]
+          rt_sha = rt["receipt"]["target_ir_sha256"]
+          if orig_sha != rt_sha:
+              raise SystemExit(f"VHLO roundtrip digest mismatch: {orig_sha} != {rt_sha}")
+
+          summary = {
+              "lane": "vhlo-roundtrip",
+              "stablehlo_target": target,
+              "status": "PASSED",
+              "target_ir_sha256": orig_sha,
+              "roundtrip_mlir_sha256": hashlib.sha256(
+                  Path(rt_path).read_bytes()
+              ).hexdigest(),
+              "executed_utc": datetime.now(timezone.utc).isoformat(),
+              "skipped_env": [],
+          }
+          Path(out_path).write_text(json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
+          print(json.dumps(summary, indent=2, sort_keys=True))
+          PY
+      - name: Upload VHLO roundtrip summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vhlo-roundtrip-summary
+          path: ${{ runner.temp }}/vhlo-roundtrip/vhlo-summary.json
+          retention-days: 30
+          if-no-files-found: warn
+
+  torch-fx-lane:
+    name: PyTorch FX & Patch Testing (CPU)
+    if: github.event_name == 'schedule' || inputs.run_torch_fx
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv python install 3.12
+      - name: Install isolated CPU PyTorch + dev environment
+        run: uv sync --python 3.12 --extra dev --extra torch
+      - name: Run PyTorch FX and patch tests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          out_dir="${RUNNER_TEMP}/torch-fx-lane"
+          mkdir -p "${out_dir}"
+          uv run pytest tests/unit/test_fx.py tests/unit/test_patch_testing.py -v \
+            -o junit_family=xunit2 --junitxml="${out_dir}/pytest-torch.xml"
+          uv run python scripts/check_skipped_env.py \
+            --mode scheduled-ci \
+            --junit-xml "${out_dir}/pytest-torch.xml" \
+            --forbid-reasons torch_missing \
+            --output "${out_dir}/torch-fx-summary.json"
+      - name: Upload PyTorch FX summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: torch-fx-summary
+          path: ${{ runner.temp }}/torch-fx-lane/
+          retention-days: 30
+          if-no-files-found: warn
+
+  gpu-cuda-lane:
+    name: Self-Hosted Linux GPU CUDA Lane
+    if: (github.event_name == 'workflow_dispatch' && inputs.run_gpu_lane) || github.event_name == 'schedule'
+    runs-on: [self-hosted, linux, gpu]
+    continue-on-error: false
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv python install 3.12
+      - run: uv sync --python 3.12 --extra dev --frozen
+      - name: Run CUDA GPU verification suite
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          out_dir="${RUNNER_TEMP}/gpu-cuda-lane"
+          mkdir -p "${out_dir}"
+          uv run pytest tests/unit/test_gpu_cuda.py -v \
+            -o junit_family=xunit2 --junitxml="${out_dir}/pytest-gpu.xml"
+          uv run python scripts/check_skipped_env.py \
+            --mode scheduled-ci \
+            --junit-xml "${out_dir}/pytest-gpu.xml" \
+            --forbid-reasons gpu_unavailable \
+            --output "${out_dir}/gpu-cuda-summary.json"
+      - name: Upload GPU CUDA summary
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gpu-cuda-summary
+          path: ${{ runner.temp }}/gpu-cuda-lane/
+          retention-days: 30
+          if-no-files-found: warn
+
+  provenance-contract-gate:
+    name: Cross-Repo Provenance Contract (hardonian-core & AxiomReceiptV3)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo registry and build artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ubuntu-24.04-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ubuntu-24.04-cargo-
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv python install 3.12
+      - run: uv sync --python 3.12 --extra dev --frozen
+      - name: Build xlaxiom-compile and verify E2E provenance contract
+        run: |
+          cargo build --locked --release --bin xlaxiom-compile
+          uv run pytest tests/unit/test_provenance_e2e_chain.py tests/unit/test_check_skipped_env.py -v

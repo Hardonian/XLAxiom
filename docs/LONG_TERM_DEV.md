@@ -81,6 +81,31 @@ Across the Hardonian ecosystem, artifacts join deterministically by SHA-256 dige
 
 XLAxiom is designed to build and verify on CPU-only laptops, WSL2, and ARM64 Termux environments where CUDA GPUs, Cloud TPUs, or PyTorch (`torch`) are unavailable.
 
+### Local vs. Scheduled Linux CI Compatibility Matrix
+
+To prevent `SKIPPED_ENV` from becoming a permanent blind spot, every environment-gated suite has an explicit local allowance and a mandatory scheduled Linux CI lane in `.github/workflows/scheduled-compat-gates.yml` (weekly Sundays 06:00 UTC + `workflow_dispatch`):
+
+| Capability / Suite | Local (Windows / WSL2 / Termux) | PR CI (`ci.yml` / `paired-cache-bench.yml`) | Scheduled Linux CI (`scheduled-compat-gates.yml`) | `SKIPPED_ENV` Reason Code |
+| --- | --- | --- | --- | --- |
+| 8-gate falsifiers, Rust/Miri, CPU `pytest` | **Mandatory** | **Mandatory** (`ubuntu-24.04` / matrix) | **Mandatory** | Never skipped |
+| `hardonian-core` JCS & `AxiomReceiptV3` contract | **Mandatory** | **Mandatory** (`paired-cache-bench.yml`) | **Mandatory** (`provenance-contract-gate`) | Never skipped |
+| Paired cache latency (`p50`/`p95`/`CV`) | Optional local check | **Mandatory** on IR/interop/bench PRs (30-day artifact retention) | On-demand via `workflow_dispatch` | Never skipped |
+| VHLO portable bytecode (`stablehlo-translate`) | `SKIPPED_ENV` if binary absent | Not required on hosted PR runners | **Mandatory** (`vhlo-roundtrip` on `ubuntu-24.04`; fails loudly if missing) | `vhlo_toolchain_missing` |
+| PyTorch FX & patch tests (`test_fx.py`, `test_patch_testing.py`) | `SKIPPED_ENV` unless `--extra torch` | **Mandatory** (`test-torch` job in `ci.yml`) | **Mandatory** (`torch-fx-lane` on `ubuntu-24.04`, forbids `torch_missing`) | `torch_missing` |
+| CUDA GPU tests (`test_gpu_cuda.py`) | `SKIPPED_ENV` if no GPU | `SKIPPED_ENV` on CPU hosted runners | **Mandatory** on `[self-hosted, linux, gpu]` (`gpu-cuda-lane`, forbids `gpu_unavailable`) | `gpu_unavailable` |
+
+### `SKIPPED_ENV` Ledger & Staleness Guard (`scripts/check_skipped_env.py`)
+Validate pytest JUnit XML and receipt JSON `SKIPPED_ENV` entries locally or in CI:
+```bash
+# Enforce known reason codes, forbidden CI skips, and 14-day staleness limit
+uv run python scripts/check_skipped_env.py \
+  --mode scheduled-ci \
+  --junit-xml pytest.xml \
+  --forbid-reasons torch_missing \
+  --max-stale-days 14
+```
+Any unknown/missing reason code, forbidden reason in `scheduled-ci`, or stale `last_executed_utc` beyond `--max-stale-days` fails closed with exit code `1`.
+
 ### Explicit `SKIPPED_ENV` Policy
 When a hardware accelerator or optional Python extra is absent:
 1. **Never fabricate pass verdicts or mock hardware metrics.** Emit an explicit `SKIPPED_ENV` status (with the missing capability recorded) for GPU/TPU/PyTorch-only suites while keeping all CPU/Rust/falsifier gates mandatory.
@@ -93,7 +118,7 @@ When a hardware accelerator or optional Python extra is absent:
    # Paired cache regression benchmark against a trusted base commit
    uv run python benchmarks/paired_cache.py "$(git rev-parse main)"
    ```
-3. **Optional PyTorch FX tests**: Only run when `--extra torch` is installed (`uv sync --extra dev --extra torch && uv run pytest tests/unit/test_fx.py tests/unit/test_nn_parity.py`); otherwise `test_fx.py` / `test_nn_parity.py` skip cleanly under `SKIPPED_ENV` rules.
+3. **Optional PyTorch FX tests**: Only run when `--extra torch` is installed (`uv sync --extra dev --extra torch && uv run pytest tests/unit/test_fx.py tests/unit/test_nn_parity.py`); otherwise `test_fx.py` / `test_patch_testing.py` skip cleanly under `SKIPPED_ENV` rules.
 4. **Cross-target & Miri checks on WSL2 / Termux**:
    - Gate 3 automatically detects installed `rustup` targets (`wasm32-unknown-unknown`, `wasm32-wasip2`, `x86_64-unknown-linux-gnu`) and nightly `miri`, warning if a cross-target is not installed locally while enforcing full coverage in CI.
-   - Never commit `.astra/receipt.json` or local machine benchmark JSON artifacts; keep them in temporary directories or CI artifacts.
+   - Never commit `.astra/receipt.json` or local machine benchmark JSON artifacts; keep them in temporary directories or 30-day CI artifacts.
