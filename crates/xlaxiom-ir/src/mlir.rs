@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 
 use xlaxiom_core::{f32_to_bf16_bits_rne, DType, Shape};
 
+use crate::capability::{negotiate_stablehlo_text_version, STABLEHLO_TEXT_PROFILE_VERSION};
 use crate::error::IrError;
 use crate::ir::{
     f32_to_f16_bits_rne, DimSharding, LiteralData, MeshAxis, Module, OpKind, Operation, ReduceKind,
@@ -15,7 +16,7 @@ use crate::ir::{
 use crate::verify::verify_module;
 
 /// Local text subset only. Unversioned legacy modules use the same profile.
-pub const STABLEHLO_VERSION: &str = "1.0.0";
+pub const STABLEHLO_VERSION: &str = STABLEHLO_TEXT_PROFILE_VERSION;
 
 /// Maximum materialized byte length permitted for a single parsed MLIR constant literal (`64 MiB`).
 pub const MAX_LITERAL_BYTES: usize = 64 * 1024 * 1024;
@@ -951,9 +952,7 @@ impl<'a> Parser<'a> {
             self.expect("=")?;
             let version = self.parse_quoted_string()?;
             self.expect("}")?;
-            if version != STABLEHLO_VERSION {
-                return Err(IrError::UnsupportedStablehloVersion(version));
-            }
+            negotiate_stablehlo_text_version(Some(&version))?;
         }
         self.expect("{")?;
 

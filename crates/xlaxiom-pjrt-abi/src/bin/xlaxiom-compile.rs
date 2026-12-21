@@ -7,7 +7,9 @@
 
 use std::collections::BTreeMap;
 use std::env;
+use std::fmt;
 use std::fs;
+use std::hint::black_box;
 use std::io::{self, Read};
 use std::process::ExitCode;
 
@@ -23,22 +25,80 @@ use xlaxiom_receipt::{
 
 const COMPILE_SCHEMA_VERSION: &str = "xlaxiom.compile.v1";
 const SHARDY_DEFAULT_MAX_ULP: u64 = 8;
+const MAX_HMAC_KEY_BYTES: usize = 4096;
+const ALLOW_INSECURE_HMAC_ENV: &str = "XLAXIOM_ALLOW_INSECURE_HMAC_KEY_ARG";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Owned HMAC signing key buffer that scrubs its backing memory on drop and redacts Debug output.
+struct ZeroizingKey {
+    bytes: Vec<u8>,
+}
+
+impl ZeroizingKey {
+    fn new(mut bytes: Vec<u8>) -> Result<Self, String> {
+        if bytes.is_empty() {
+            return Err("HMAC key must not be empty".to_string());
+        }
+        if bytes.len() > MAX_HMAC_KEY_BYTES {
+            scrub_bytes(&mut bytes);
+            return Err(format!(
+                "HMAC key exceeds maximum length of {MAX_HMAC_KEY_BYTES} bytes"
+            ));
+        }
+        Ok(Self { bytes })
+    }
+
+    fn as_slice(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
+impl fmt::Debug for ZeroizingKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "ZeroizingKey([REDACTED; {} bytes])", self.bytes.len())
+    }
+}
+
+impl Drop for ZeroizingKey {
+    fn drop(&mut self) {
+        scrub_bytes(&mut self.bytes);
+        self.bytes.clear();
+    }
+}
+
+fn scrub_bytes(bytes: &mut [u8]) {
+    for b in bytes.iter_mut() {
+        *b = 0;
+    }
+    black_box(bytes);
+}
+
+#[derive(Debug)]
 struct CliConfig {
     mlir_source: Option<String>,
-    hmac_key: Option<Vec<u8>>,
+    hmac_key_from_stdin: bool,
+    hmac_key_arg: Option<ZeroizingKey>,
+    allow_insecure_hmac_key_arg: bool,
     max_ulp: Option<u64>,
     show_help: bool,
 }
 
+#[cfg(test)]
 fn parse_args<I>(args: I) -> Result<CliConfig, String>
+where
+    I: IntoIterator<Item = String>,
+{
+    parse_args_with_env(args, false)
+}
+
+fn parse_args_with_env<I>(args: I, allow_insecure_env: bool) -> Result<CliConfig, String>
 where
     I: IntoIterator<Item = String>,
 {
     let mut cfg = CliConfig {
         mlir_source: None,
-        hmac_key: None,
+        hmac_key_from_stdin: false,
+        hmac_key_arg: None,
+        allow_insecure_hmac_key_arg: allow_insecure_env,
         max_ulp: None,
         show_help: false,
     };
@@ -58,11 +118,17 @@ where
                 }
                 cfg.mlir_source = Some(val);
             }
+            "--hmac-key-stdin" => {
+                cfg.hmac_key_from_stdin = true;
+            }
+            "--allow-insecure-hmac-key-arg" => {
+                cfg.allow_insecure_hmac_key_arg = true;
+            }
             "--hmac-key-hex" => {
                 let Some(val) = iter.next() else {
                     return Err("--hmac-key-hex requires a hexadecimal key string".to_string());
                 };
-                cfg.hmac_key = Some(decode_hex_bytes(&val)?);
+                cfg.hmac_key_arg = Some(decode_hex_bytes(&val)?);
             }
             "--max-ulp" => {
                 let Some(val) = iter.next() else {
@@ -77,7 +143,7 @@ where
                     }
                     cfg.mlir_source = Some(val.to_string());
                 } else if let Some(val) = other.strip_prefix("--hmac-key-hex=") {
-                    cfg.hmac_key = Some(decode_hex_bytes(val)?);
+                    cfg.hmac_key_arg = Some(decode_hex_bytes(val)?);
                 } else if let Some(val) = other.strip_prefix("--max-ulp=") {
                     cfg.max_ulp = Some(parse_u64(val, "--max-ulp")?);
                 } else {
@@ -85,6 +151,18 @@ where
                 }
             }
         }
+    }
+
+    if cfg.hmac_key_from_stdin && cfg.hmac_key_arg.is_some() {
+        return Err("cannot combine --hmac-key-stdin with --hmac-key-hex".to_string());
+    }
+
+    if cfg.hmac_key_arg.is_some() && !cfg.allow_insecure_hmac_key_arg {
+        return Err(
+            "--hmac-key-hex exposes secrets in process arguments and is disabled by default; \
+             use --hmac-key-stdin (or pass --allow-insecure-hmac-key-arg for deprecated legacy callers)"
+                .to_string(),
+        );
     }
 
     if !cfg.show_help && cfg.mlir_source.is_none() {
@@ -99,18 +177,35 @@ fn parse_u64(raw: &str, flag: &str) -> Result<u64, String> {
         .map_err(|_| format!("invalid {flag} unsigned integer: {raw:?}"))
 }
 
-fn decode_hex_bytes(hex: &str) -> Result<Vec<u8>, String> {
+fn decode_hex_bytes(hex: &str) -> Result<ZeroizingKey, String> {
     if hex.is_empty() || hex.len() % 2 != 0 {
         return Err("--hmac-key-hex must be a non-empty even-length hex string".to_string());
+    }
+    if hex.len() / 2 > MAX_HMAC_KEY_BYTES {
+        return Err(format!(
+            "--hmac-key-hex exceeds maximum length of {MAX_HMAC_KEY_BYTES} bytes"
+        ));
     }
     let bytes = hex.as_bytes();
     let mut out = Vec::with_capacity(bytes.len() / 2);
     for pair in bytes.chunks_exact(2) {
-        let hi = hex_nibble(pair[0])?;
-        let lo = hex_nibble(pair[1])?;
+        let hi = match hex_nibble(pair[0]) {
+            Ok(v) => v,
+            Err(e) => {
+                scrub_bytes(&mut out);
+                return Err(e);
+            }
+        };
+        let lo = match hex_nibble(pair[1]) {
+            Ok(v) => v,
+            Err(e) => {
+                scrub_bytes(&mut out);
+                return Err(e);
+            }
+        };
         out.push((hi << 4) | lo);
     }
-    Ok(out)
+    ZeroizingKey::new(out)
 }
 
 fn hex_nibble(b: u8) -> Result<u8, String> {
@@ -118,23 +213,70 @@ fn hex_nibble(b: u8) -> Result<u8, String> {
         b'0'..=b'9' => Ok(b - b'0'),
         b'a'..=b'f' => Ok(b - b'a' + 10),
         b'A'..=b'F' => Ok(b - b'A' + 10),
-        _ => Err(format!(
-            "invalid hexadecimal character {:?} in --hmac-key-hex",
-            b as char
-        )),
+        _ => Err("invalid hexadecimal character in --hmac-key-hex".to_string()),
     }
 }
 
-fn read_mlir_input(source: &str) -> Result<String, String> {
-    if source == "-" {
+/// Reads length-delimited HMAC key bytes (4-byte big-endian `u32` length prefix + raw key)
+/// from `reader`, followed by MLIR text from `reader` (when `mlir_source == "-"`) or file.
+fn read_inputs_from_reader<R: Read>(
+    mlir_source: &str,
+    hmac_key_from_stdin: bool,
+    reader: &mut R,
+) -> Result<(String, Option<ZeroizingKey>), String> {
+    let stdin_key = if hmac_key_from_stdin {
+        let mut len_buf = [0u8; 4];
+        reader
+            .read_exact(&mut len_buf)
+            .map_err(|_| "failed to read 4-byte length prefix for --hmac-key-stdin".to_string())?;
+        let key_len = u32::from_be_bytes(len_buf) as usize;
+        if key_len == 0 {
+            return Err("--hmac-key-stdin key length must be > 0".to_string());
+        }
+        if key_len > MAX_HMAC_KEY_BYTES {
+            return Err(format!(
+                "--hmac-key-stdin key length exceeds maximum of {MAX_HMAC_KEY_BYTES} bytes"
+            ));
+        }
+        let mut key_buf = vec![0u8; key_len];
+        if reader.read_exact(&mut key_buf).is_err() {
+            scrub_bytes(&mut key_buf);
+            return Err("truncated key payload on --hmac-key-stdin".to_string());
+        }
+        Some(ZeroizingKey::new(key_buf)?)
+    } else {
+        None
+    };
+
+    let mlir_text = if mlir_source == "-" {
         let mut buf = String::new();
-        io::stdin()
+        reader
             .read_to_string(&mut buf)
             .map_err(|e| format!("failed to read MLIR from stdin: {e}"))?;
-        Ok(buf)
+        buf
     } else {
-        fs::read_to_string(source).map_err(|e| format!("failed to read MLIR file {source:?}: {e}"))
-    }
+        if hmac_key_from_stdin {
+            let mut trailing = [0u8; 1];
+            match reader.read(&mut trailing) {
+                Ok(0) => {}
+                Ok(_) => {
+                    return Err(
+                        "unexpected trailing bytes on stdin after --hmac-key-stdin frame"
+                            .to_string(),
+                    );
+                }
+                Err(e) => {
+                    return Err(format!(
+                        "failed to verify end-of-frame for --hmac-key-stdin: {e}"
+                    ));
+                }
+            }
+        }
+        fs::read_to_string(mlir_source)
+            .map_err(|e| format!("failed to read MLIR file {mlir_source:?}: {e}"))?
+    };
+
+    Ok((mlir_text, stdin_key))
 }
 
 fn mesh_commitment(module: &Module) -> [u8; 32] {
@@ -302,7 +444,10 @@ fn compile_mlir_to_json(
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    let cfg = match parse_args(args) {
+    let allow_insecure_env = env::var(ALLOW_INSECURE_HMAC_ENV)
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+    let cfg = match parse_args_with_env(args, allow_insecure_env) {
         Ok(c) => c,
         Err(msg) => {
             eprintln!("error: {msg}");
@@ -311,7 +456,10 @@ fn main() -> ExitCode {
     };
 
     if cfg.show_help {
-        println!("xlaxiom-compile --mlir <path-or-minus> [--hmac-key-hex <hex>] [--max-ulp <u64>]");
+        println!(
+            "xlaxiom-compile --mlir <path-or-minus> [--hmac-key-stdin] \
+             [--allow-insecure-hmac-key-arg --hmac-key-hex <hex>] [--max-ulp <u64>]"
+        );
         return ExitCode::SUCCESS;
     }
 
@@ -319,15 +467,25 @@ fn main() -> ExitCode {
         .mlir_source
         .as_deref()
         .expect("validated non-help config always contains --mlir");
-    let mlir_text = match read_mlir_input(mlir_source) {
-        Ok(text) => text,
-        Err(msg) => {
-            eprintln!("error: {msg}");
-            return ExitCode::FAILURE;
-        }
-    };
+    let mut stdin = io::stdin().lock();
+    let (mlir_text, stdin_key) =
+        match read_inputs_from_reader(mlir_source, cfg.hmac_key_from_stdin, &mut stdin) {
+            Ok(inputs) => inputs,
+            Err(msg) => {
+                eprintln!("error: {msg}");
+                return ExitCode::FAILURE;
+            }
+        };
 
-    match compile_mlir_to_json(&mlir_text, cfg.hmac_key.as_deref(), cfg.max_ulp) {
+    let hmac_key = stdin_key.or(cfg.hmac_key_arg);
+    let result = compile_mlir_to_json(
+        &mlir_text,
+        hmac_key.as_ref().map(ZeroizingKey::as_slice),
+        cfg.max_ulp,
+    );
+    drop(hmac_key);
+
+    match result {
         Ok(json_val) => {
             println!("{}", json_val.to_canonical_json());
             ExitCode::SUCCESS
@@ -341,9 +499,14 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
     use xlaxiom_receipt::{parse_canonical_json, CompilationReceipt, JsonValue, VerifyOptions};
 
-    use super::{compile_mlir_to_json, parse_args};
+    use super::{
+        compile_mlir_to_json, parse_args, parse_args_with_env, read_inputs_from_reader,
+        ZeroizingKey,
+    };
 
     const REDUNDANT_MLIR: &str = "\
 module @xlaxiom {
@@ -378,18 +541,69 @@ module @shardy_dot {
 
     #[test]
     fn cli_arg_parser_handles_required_optional_and_invalid_inputs() {
-        let cfg = parse_args([
+        let stdin_cfg = parse_args([
             "--mlir".to_string(),
             "-".to_string(),
-            "--hmac-key-hex".to_string(),
-            "00112233".to_string(),
+            "--hmac-key-stdin".to_string(),
             "--max-ulp".to_string(),
             "4".to_string(),
         ])
         .unwrap();
-        assert_eq!(cfg.mlir_source.as_deref(), Some("-"));
-        assert_eq!(cfg.hmac_key.as_deref(), Some(&[0x00, 0x11, 0x22, 0x33][..]));
-        assert_eq!(cfg.max_ulp, Some(4));
+        assert_eq!(stdin_cfg.mlir_source.as_deref(), Some("-"));
+        assert!(stdin_cfg.hmac_key_from_stdin);
+        assert!(stdin_cfg.hmac_key_arg.is_none());
+        assert_eq!(stdin_cfg.max_ulp, Some(4));
+
+        // --hmac-key-hex fails closed by default without explicit opt-in.
+        let rejected = parse_args([
+            "--mlir".to_string(),
+            "-".to_string(),
+            "--hmac-key-hex".to_string(),
+            "00112233".to_string(),
+        ])
+        .unwrap_err();
+        assert!(rejected.contains("--hmac-key-stdin"));
+        assert!(!rejected.contains("00112233"));
+
+        // Deprecated opt-in flag restores legacy compatibility.
+        let legacy_cfg = parse_args([
+            "--mlir".to_string(),
+            "-".to_string(),
+            "--allow-insecure-hmac-key-arg".to_string(),
+            "--hmac-key-hex".to_string(),
+            "00112233".to_string(),
+        ])
+        .unwrap();
+        assert_eq!(
+            legacy_cfg.hmac_key_arg.as_ref().map(ZeroizingKey::as_slice),
+            Some(&[0x00, 0x11, 0x22, 0x33][..])
+        );
+
+        // Env opt-in also enables legacy compatibility when explicitly requested.
+        let env_cfg = parse_args_with_env(
+            [
+                "--mlir".to_string(),
+                "-".to_string(),
+                "--hmac-key-hex=00112233".to_string(),
+            ],
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            env_cfg.hmac_key_arg.as_ref().map(ZeroizingKey::as_slice),
+            Some(&[0x00, 0x11, 0x22, 0x33][..])
+        );
+
+        // Combining --hmac-key-stdin and --hmac-key-hex is rejected.
+        assert!(parse_args([
+            "--mlir".to_string(),
+            "-".to_string(),
+            "--hmac-key-stdin".to_string(),
+            "--allow-insecure-hmac-key-arg".to_string(),
+            "--hmac-key-hex".to_string(),
+            "0011".to_string(),
+        ])
+        .is_err());
 
         let eq_cfg =
             parse_args(["--mlir=model.mlir".to_string(), "--max-ulp=2".to_string()]).unwrap();
@@ -400,18 +614,57 @@ module @shardy_dot {
         assert!(parse_args([
             "--mlir".to_string(),
             "-".to_string(),
+            "--allow-insecure-hmac-key-arg".to_string(),
             "--hmac-key-hex".to_string(),
             "abc".to_string()
         ])
         .is_err());
-        assert!(parse_args([
+        let bad_hex_err = parse_args([
             "--mlir".to_string(),
             "-".to_string(),
+            "--allow-insecure-hmac-key-arg".to_string(),
             "--hmac-key-hex".to_string(),
-            "zzzz".to_string()
+            "zzzz".to_string(),
         ])
-        .is_err());
+        .unwrap_err();
+        assert!(!bad_hex_err.contains('z'));
         assert!(parse_args(["--unknown".to_string()]).is_err());
+    }
+
+    #[test]
+    fn length_delimited_stdin_reader_parses_frame_and_rejects_malformed_frames() {
+        let secret = b"top-secret-hmac-key-bytes";
+        let mut frame = Vec::new();
+        frame.extend_from_slice(&(secret.len() as u32).to_be_bytes());
+        frame.extend_from_slice(secret);
+        frame.extend_from_slice(REDUNDANT_MLIR.as_bytes());
+
+        let mut cursor = Cursor::new(frame);
+        let (mlir, key) = read_inputs_from_reader("-", true, &mut cursor).unwrap();
+        assert_eq!(mlir, REDUNDANT_MLIR);
+        let key = key.expect("key should be parsed");
+        assert_eq!(key.as_slice(), secret);
+
+        // Debug representation must redact key material.
+        let dbg = format!("{key:?}");
+        assert!(dbg.contains("REDACTED"));
+        assert!(!dbg.contains("top-secret"));
+
+        // Zero-length frame fails closed.
+        let mut zero_cursor = Cursor::new(0u32.to_be_bytes().to_vec());
+        assert!(read_inputs_from_reader("-", true, &mut zero_cursor).is_err());
+
+        // Truncated payload fails closed without leaking secret bytes.
+        let mut trunc = Vec::new();
+        trunc.extend_from_slice(&32u32.to_be_bytes());
+        trunc.extend_from_slice(b"partial-secret");
+        let mut trunc_cursor = Cursor::new(trunc);
+        let trunc_err = read_inputs_from_reader("-", true, &mut trunc_cursor).unwrap_err();
+        assert!(!trunc_err.contains("partial-secret"));
+
+        // Oversized key length fails closed.
+        let mut huge_cursor = Cursor::new(100_000u32.to_be_bytes().to_vec());
+        assert!(read_inputs_from_reader("-", true, &mut huge_cursor).is_err());
     }
 
     #[test]

@@ -34,22 +34,25 @@ module @xlaxiom {
     fn xlaxiom_compile_binary_roundtrips_stdin_and_reduces_cost() {
         let bin = env!("CARGO_BIN_EXE_xlaxiom-compile");
         let hmac_key = b"cli-integration-hmac-key";
-        let hmac_hex: String = hmac_key.iter().map(|b| format!("{b:02x}")).collect();
 
         let mut child = Command::new(bin)
-            .args(["--mlir", "-", "--hmac-key-hex", &hmac_hex])
+            .args(["--mlir", "-", "--hmac-key-stdin"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
             .expect("xlaxiom-compile binary should spawn");
 
-        child
-            .stdin
-            .as_mut()
-            .expect("stdin pipe should be open")
-            .write_all(REDUNDANT_MLIR.as_bytes())
-            .expect("write MLIR to stdin");
+        {
+            let stdin = child.stdin.as_mut().expect("stdin pipe should be open");
+            stdin
+                .write_all(&(hmac_key.len() as u32).to_be_bytes())
+                .expect("write key length prefix");
+            stdin.write_all(hmac_key).expect("write HMAC key bytes");
+            stdin
+                .write_all(REDUNDANT_MLIR.as_bytes())
+                .expect("write MLIR to stdin");
+        }
 
         let output = child.wait_with_output().expect("wait for xlaxiom-compile");
         assert!(
@@ -90,6 +93,49 @@ module @xlaxiom {
                 <= extract_u64(cost_before, "peak_live_bytes")
         );
         assert_eq!(extract_u64(cost_after, "op_count"), 2);
+    }
+
+    #[test]
+    fn xlaxiom_compile_rejects_hmac_key_hex_without_opt_in_and_never_leaks_key() {
+        let bin = env!("CARGO_BIN_EXE_xlaxiom-compile");
+        let hmac_key = b"never-leak-this-secret-key";
+        let hmac_hex: String = hmac_key.iter().map(|b| format!("{b:02x}")).collect();
+
+        // Fail closed when --hmac-key-hex is passed without --allow-insecure-hmac-key-arg.
+        let rejected = Command::new(bin)
+            .env_remove("XLAXIOM_ALLOW_INSECURE_HMAC_KEY_ARG")
+            .args(["--mlir", "-", "--hmac-key-hex", &hmac_hex])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .output()
+            .expect("spawn xlaxiom-compile");
+        assert!(!rejected.status.success());
+        let stderr = String::from_utf8_lossy(&rejected.stderr);
+        assert!(!stderr.contains(&hmac_hex));
+        assert!(!stderr.contains("never-leak-this-secret-key"));
+
+        // Malformed MLIR after valid framed key must not leak the key into stderr.
+        let mut child = Command::new(bin)
+            .args(["--mlir", "-", "--hmac-key-stdin"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn xlaxiom-compile");
+        {
+            let stdin = child.stdin.as_mut().expect("stdin pipe should be open");
+            stdin
+                .write_all(&(hmac_key.len() as u32).to_be_bytes())
+                .expect("write length");
+            stdin.write_all(hmac_key).expect("write key");
+            stdin.write_all(b"not valid mlir").expect("write bad mlir");
+        }
+        let bad_mlir = child.wait_with_output().expect("wait");
+        assert!(!bad_mlir.status.success());
+        let bad_stderr = String::from_utf8_lossy(&bad_mlir.stderr);
+        assert!(!bad_stderr.contains(&hmac_hex));
+        assert!(!bad_stderr.contains("never-leak-this-secret-key"));
     }
 
     #[test]

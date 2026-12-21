@@ -26,6 +26,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod capability;
 pub mod cost;
 pub mod error;
 pub mod fuzzer;
@@ -35,6 +36,12 @@ pub mod mlir;
 pub mod passes;
 pub mod verify;
 
+pub use capability::{
+    compiler_capabilities, negotiate_stablehlo_text_version, negotiate_vhlo_bytecode_version,
+    CompatibilityStatus, CompilerCapabilities, IrFormat, IrProfileCapability, SemVer,
+    COMPILE_SCHEMA_VERSION, RECEIPT_SCHEMA_VERSION, STABLEHLO_TEXT_PROFILE_VERSION,
+    VHLO_BACKWARD_COMPAT_YEARS, VHLO_FORWARD_COMPAT_YEARS,
+};
 pub use cost::{estimate_module_cost, ModuleCostReport};
 pub use error::IrError;
 pub use fuzzer::{

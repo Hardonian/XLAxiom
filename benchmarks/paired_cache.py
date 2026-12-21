@@ -136,14 +136,25 @@ def run(sha: str, root: Path) -> bool:
     )
     caches: list[Cache] = []
     artifacts: list[interop.CompiledWorkloadArtifact] = []
-    for name, impl in (("baseline", baseline(sha)), ("final", cast(Implementation, interop))):
-        path = root / name
-        artifacts.append(
-            impl.compile_workload_with_receipt(
-                workload, cache_dir=path, hmac_key=KEY, allow_python_fallback=False
+    prev_insecure = os.environ.get("XLAXIOM_ALLOW_INSECURE_HMAC_KEY_ARG")
+    try:
+        for name, impl in (("baseline", baseline(sha)), ("final", cast(Implementation, interop))):
+            path = root / name
+            if name == "baseline":
+                os.environ["XLAXIOM_ALLOW_INSECURE_HMAC_KEY_ARG"] = "1"
+            else:
+                os.environ.pop("XLAXIOM_ALLOW_INSECURE_HMAC_KEY_ARG", None)
+            artifacts.append(
+                impl.compile_workload_with_receipt(
+                    workload, cache_dir=path, hmac_key=KEY, allow_python_fallback=False
+                )
             )
-        )
-        caches.append(impl.IncrementalReceiptCache(path))
+            caches.append(impl.IncrementalReceiptCache(path))
+    finally:
+        if prev_insecure is None:
+            os.environ.pop("XLAXIOM_ALLOW_INSECURE_HMAC_KEY_ARG", None)
+        else:
+            os.environ["XLAXIOM_ALLOW_INSECURE_HMAC_KEY_ARG"] = prev_insecure
     old, new = artifacts
     if (
         old.cache_key != new.cache_key

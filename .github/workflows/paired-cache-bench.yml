@@ -1,0 +1,109 @@
+name: Paired Cache Benchmark
+
+on:
+  pull_request:
+    paths:
+      - "src/xlaxiom/**"
+      - "crates/xlaxiom-ir/**"
+      - "benchmarks/**"
+  workflow_dispatch:
+    inputs:
+      base_sha:
+        description: "Trusted 40-char base commit SHA to compare against (defaults to HEAD~1)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paired-cache-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  paired-cache-bench:
+    name: Paired cache latency & variance gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Cache Cargo registry and build artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv python install 3.12
+      - run: uv sync --python 3.12 --extra dev --frozen
+      - name: Run paired cache benchmark gate
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          INPUT_BASE_SHA: ${{ inputs.base_sha }}
+        run: |
+          set -Eeuo pipefail
+          if [[ -n "${INPUT_BASE_SHA}" ]]; then
+            BASE_SHA="${INPUT_BASE_SHA}"
+          elif [[ -n "${PR_BASE_SHA}" ]]; then
+            BASE_SHA="${PR_BASE_SHA}"
+          else
+            BASE_SHA="$(git rev-parse HEAD~1)"
+          fi
+
+          out_json="${RUNNER_TEMP}/paired-cache-bench.json"
+          status=0
+          uv run python benchmarks/paired_cache.py "${BASE_SHA}" | tee "${out_json}" || status=$?
+
+          uv run python - "${out_json}" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          doc = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          pred = doc["predicate"]
+          hit = pred["latency_us"]["hit"]
+          base_p50 = hit["baseline"]["p50"]
+          final_p50 = hit["final"]["p50"]
+          ratio = final_p50 / base_p50 if base_p50 > 0 else float("inf")
+          max_cv = max(hit["baseline"]["cv"], hit["final"]["cv"])
+
+          summary = (
+              f"### Paired Cache Benchmark (`{pred['git_base_sha'][:12]}` -> HEAD)\n"
+              f"- **Hit p50**: `{base_p50:.2f} us` -> `{final_p50:.2f} us` "
+              f"(ratio `{ratio:.3f}`, limit `<= 1.100`)\n"
+              f"- **Hit max CV**: `{max_cv:.3f}` (limit `<= 0.200`)\n"
+              f"- **Overall passed**: `{pred['passed']}`\n"
+          )
+          print(summary)
+          summary_path = Path(
+              __import__("os").environ.get("GITHUB_STEP_SUMMARY", "")
+          )
+          if str(summary_path):
+              with summary_path.open("a", encoding="utf-8") as fh:
+                  fh.write(summary)
+
+          if ratio > 1.10 or max_cv > 0.20 or not hit["passed"]:
+              print(
+                  f"ERROR: Paired cache gate failed (ratio={ratio:.4f}, max_cv={max_cv:.4f})",
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          PY
+
+          exit "${status}"
+      - name: Upload benchmark statement
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: paired-cache-bench-statement
+          path: ${{ runner.temp }}/paired-cache-bench.json
+          if-no-files-found: warn
