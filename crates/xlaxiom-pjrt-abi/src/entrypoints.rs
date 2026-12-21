@@ -11,10 +11,10 @@ use core::ptr::NonNull;
 
 use crate::abi::{
     PJRT_Api, PJRT_Api_Version, PJRT_Buffer, PJRT_Buffer_FromHostBuffer_Args,
-    PJRT_Buffer_ToHostBuffer_Args, PJRT_Buffer_Type, PJRT_Client, PJRT_Client_Create_Args,
-    PJRT_Error_Code, PJRT_Executable_Receipt_Args, PJRT_LoadedExecutable,
+    PJRT_Buffer_ToHostBuffer_Args, PJRT_Buffer_Type, PJRT_Capability_Query_Args, PJRT_Client,
+    PJRT_Client_Create_Args, PJRT_Error_Code, PJRT_Executable_Receipt_Args, PJRT_LoadedExecutable,
     PJRT_LoadedExecutable_Execute_Args, PJRT_Platform_Kind, PJRT_Program_Compile_Args,
-    PJRT_MAX_RANK,
+    PJRT_CAPABILITY_QUERY_ABI_VERSION, PJRT_MAX_RANK,
 };
 use crate::sram::RawSramBump;
 use crate::validate::{
@@ -55,6 +55,57 @@ pub extern "C" fn GetPjrtApi() -> *const PJRT_Api {
 #[no_mangle]
 pub extern "C" fn xlaxiom_pjrt_api_version() -> PJRT_Api_Version {
     PJRT_Api_Version::CURRENT
+}
+
+const CAP_STABLEHLO_TEXT_PROFILE: &str = "1.0.0";
+const CAP_RECEIPT_SCHEMA_VERSION: &str = "xlaxiom.receipt.v1";
+const CAP_PAIRED_CACHE_SCHEMA_VERSION: &str = "xlaxiom.paired-cache.v1";
+const CAP_IN_TOTO_STATEMENT_TYPE: &str = "https://in-toto.io/Statement/v1";
+const CAP_COMPILE_SCHEMA_VERSION: &str = "xlaxiom.compile.v1";
+
+/// Populates a versioned [`PJRT_Capability_Query_Args`] descriptor with supported IR profiles
+/// and receipt schema identifiers without heap allocation.
+///
+/// # Safety
+/// `args` must be null or point to a valid, initialized [`PJRT_Capability_Query_Args`] structure.
+// SAFETY: `extern "C"` ABI entrypoint taking raw caller pointer; validates non-null, alignment,
+// and leading `struct_size` via `validate_args_ptr` behind `ffi_firewall`.
+#[no_mangle]
+pub unsafe extern "C" fn xlaxiom_pjrt_capability_query(
+    args: *mut PJRT_Capability_Query_Args,
+) -> PJRT_Error_Code {
+    ffi_firewall(|| {
+        // SAFETY: Caller of `xlaxiom_pjrt_capability_query` guarantees `args` is null or valid.
+        let out = unsafe { validate_args_ptr(args, size_of::<PJRT_Capability_Query_Args>()) }?;
+        if out.abi_version == 0 {
+            return Err(PJRT_Error_Code::InvalidArgument);
+        }
+        if out.abi_version != PJRT_CAPABILITY_QUERY_ABI_VERSION {
+            return Err(PJRT_Error_Code::Unimplemented);
+        }
+
+        out.stablehlo_text_min_major = 1;
+        out.stablehlo_text_min_minor = 0;
+        out.stablehlo_text_min_patch = 0;
+        out.stablehlo_text_max_major = 1;
+        out.stablehlo_text_max_minor = 0;
+        out.stablehlo_text_max_patch = 0;
+        out.vhlo_backward_compat_years = 5;
+        out.vhlo_forward_compat_years = 2;
+        out.vhlo_bytecode_supported = false;
+        out._reserved = 0;
+        out.stablehlo_text_profile = CAP_STABLEHLO_TEXT_PROFILE.as_ptr();
+        out.stablehlo_text_profile_len = CAP_STABLEHLO_TEXT_PROFILE.len();
+        out.receipt_schema_version = CAP_RECEIPT_SCHEMA_VERSION.as_ptr();
+        out.receipt_schema_version_len = CAP_RECEIPT_SCHEMA_VERSION.len();
+        out.paired_cache_schema_version = CAP_PAIRED_CACHE_SCHEMA_VERSION.as_ptr();
+        out.paired_cache_schema_version_len = CAP_PAIRED_CACHE_SCHEMA_VERSION.len();
+        out.in_toto_statement_type = CAP_IN_TOTO_STATEMENT_TYPE.as_ptr();
+        out.in_toto_statement_type_len = CAP_IN_TOTO_STATEMENT_TYPE.len();
+        out.compile_schema_version = CAP_COMPILE_SCHEMA_VERSION.as_ptr();
+        out.compile_schema_version_len = CAP_COMPILE_SCHEMA_VERSION.len();
+        Ok(())
+    })
 }
 
 /// Creates a PJRT client, failing closed for non-CPU platforms (`Cuda`, `Tpu`, `Rocm` -> `Unavailable`).

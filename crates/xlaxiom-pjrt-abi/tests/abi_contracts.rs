@@ -345,3 +345,130 @@ fn no_std_compile_and_execute_return_unimplemented() {
         PJRT_Error_Code::Ok
     );
 }
+
+#[test]
+fn capability_query_abi_layout_null_misaligned_truncated_and_version_skew() {
+    use core::mem::{align_of, offset_of};
+    use xlaxiom_pjrt_abi::{
+        query_pjrt_capabilities, xlaxiom_pjrt_capability_query, PJRT_Capability_Query_Args,
+        PJRT_CAPABILITY_QUERY_ABI_VERSION,
+    };
+
+    assert_eq!(offset_of!(PJRT_Capability_Query_Args, struct_size), 0);
+    assert!(align_of::<PJRT_Capability_Query_Args>() >= align_of::<usize>());
+    assert!(size_of::<PJRT_Capability_Query_Args>() >= size_of::<usize>() * 11 + 32);
+
+    // Null pointer fails closed.
+    // SAFETY: Null pointer is explicitly handled and rejected by `xlaxiom_pjrt_capability_query`.
+    assert_eq!(
+        unsafe { xlaxiom_pjrt_capability_query(core::ptr::null_mut()) },
+        PJRT_Error_Code::InvalidArgument
+    );
+
+    // Misaligned pointer fails closed without dereference.
+    let mut unaligned_buf = [0usize; 32];
+    let misaligned_ptr = unaligned_buf
+        .as_mut_ptr()
+        .cast::<u8>()
+        .wrapping_add(1)
+        .cast::<PJRT_Capability_Query_Args>();
+    // SAFETY: Misaligned pointer is rejected before any memory read.
+    assert_eq!(
+        unsafe { xlaxiom_pjrt_capability_query(misaligned_ptr) },
+        PJRT_Error_Code::InvalidArgument
+    );
+
+    // Truncated 1-word caller struct with small `struct_size` fails closed under Miri.
+    let mut truncated_word = size_of::<usize>();
+    let truncated_ptr =
+        core::ptr::addr_of_mut!(truncated_word).cast::<PJRT_Capability_Query_Args>();
+    // SAFETY: Leading `usize` (`struct_size`) is readable and smaller than `size_of::<PJRT_Capability_Query_Args>()`,
+    // so `validate_args_ptr` rejects before reading beyond the first word.
+    assert_eq!(
+        unsafe { xlaxiom_pjrt_capability_query(truncated_ptr) },
+        PJRT_Error_Code::InvalidArgument
+    );
+
+    // Version 0 fails closed with InvalidArgument; future versions fail closed with Unimplemented.
+    let mut bad_zero = PJRT_Capability_Query_Args::new();
+    bad_zero.abi_version = 0;
+    // SAFETY: Valid initialized stack struct.
+    assert_eq!(
+        unsafe { xlaxiom_pjrt_capability_query(&mut bad_zero) },
+        PJRT_Error_Code::InvalidArgument
+    );
+
+    let mut future_ver = PJRT_Capability_Query_Args::new();
+    future_ver.abi_version = PJRT_CAPABILITY_QUERY_ABI_VERSION + 1;
+    // SAFETY: Valid initialized stack struct.
+    assert_eq!(
+        unsafe { xlaxiom_pjrt_capability_query(&mut future_ver) },
+        PJRT_Error_Code::Unimplemented
+    );
+
+    // Valid query populates StableHLO text profile, VHLO 5y/2y metadata, and receipt schemas.
+    let caps = query_pjrt_capabilities().expect("valid capability query must succeed");
+    assert_eq!(caps.struct_size, size_of::<PJRT_Capability_Query_Args>());
+    assert_eq!(caps.abi_version, PJRT_CAPABILITY_QUERY_ABI_VERSION);
+    assert_eq!(
+        (
+            caps.stablehlo_text_min_major,
+            caps.stablehlo_text_min_minor,
+            caps.stablehlo_text_min_patch
+        ),
+        (1, 0, 0)
+    );
+    assert_eq!(
+        (
+            caps.stablehlo_text_max_major,
+            caps.stablehlo_text_max_minor,
+            caps.stablehlo_text_max_patch
+        ),
+        (1, 0, 0)
+    );
+    assert_eq!(caps.vhlo_backward_compat_years, 5);
+    assert_eq!(caps.vhlo_forward_compat_years, 2);
+    assert!(!caps.vhlo_bytecode_supported);
+
+    // SAFETY: Static UTF-8 byte slices returned by `xlaxiom_pjrt_capability_query` are valid for `'static`.
+    let stablehlo_profile = unsafe {
+        core::str::from_utf8_unchecked(core::slice::from_raw_parts(
+            caps.stablehlo_text_profile,
+            caps.stablehlo_text_profile_len,
+        ))
+    };
+    // SAFETY: Static UTF-8 byte slice returned by `xlaxiom_pjrt_capability_query`.
+    let receipt_schema = unsafe {
+        core::str::from_utf8_unchecked(core::slice::from_raw_parts(
+            caps.receipt_schema_version,
+            caps.receipt_schema_version_len,
+        ))
+    };
+    // SAFETY: Static UTF-8 byte slice returned by `xlaxiom_pjrt_capability_query`.
+    let paired_cache_schema = unsafe {
+        core::str::from_utf8_unchecked(core::slice::from_raw_parts(
+            caps.paired_cache_schema_version,
+            caps.paired_cache_schema_version_len,
+        ))
+    };
+    // SAFETY: Static UTF-8 byte slice returned by `xlaxiom_pjrt_capability_query`.
+    let in_toto_type = unsafe {
+        core::str::from_utf8_unchecked(core::slice::from_raw_parts(
+            caps.in_toto_statement_type,
+            caps.in_toto_statement_type_len,
+        ))
+    };
+    // SAFETY: Static UTF-8 byte slice returned by `xlaxiom_pjrt_capability_query`.
+    let compile_schema = unsafe {
+        core::str::from_utf8_unchecked(core::slice::from_raw_parts(
+            caps.compile_schema_version,
+            caps.compile_schema_version_len,
+        ))
+    };
+
+    assert_eq!(stablehlo_profile, "1.0.0");
+    assert_eq!(receipt_schema, "xlaxiom.receipt.v1");
+    assert_eq!(paired_cache_schema, "xlaxiom.paired-cache.v1");
+    assert_eq!(in_toto_type, "https://in-toto.io/Statement/v1");
+    assert_eq!(compile_schema, "xlaxiom.compile.v1");
+}

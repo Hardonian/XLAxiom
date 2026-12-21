@@ -9,16 +9,29 @@ use xlaxiom_core::DType;
 
 use crate::abi::{
     PJRT_Buffer, PJRT_Buffer_FromHostBuffer_Args, PJRT_Buffer_ToHostBuffer_Args, PJRT_Buffer_Type,
-    PJRT_Client, PJRT_Client_Create_Args, PJRT_Error_Code, PJRT_Executable_Receipt_Args,
-    PJRT_LoadedExecutable, PJRT_LoadedExecutable_Execute_Args, PJRT_Platform_Kind,
-    PJRT_Program_Compile_Args,
+    PJRT_Capability_Query_Args, PJRT_Client, PJRT_Client_Create_Args, PJRT_Error_Code,
+    PJRT_Executable_Receipt_Args, PJRT_LoadedExecutable, PJRT_LoadedExecutable_Execute_Args,
+    PJRT_Platform_Kind, PJRT_Program_Compile_Args,
 };
 use crate::entrypoints::{
     xlaxiom_pjrt_buffer_destroy, xlaxiom_pjrt_buffer_from_host, xlaxiom_pjrt_buffer_to_host,
-    xlaxiom_pjrt_client_create, xlaxiom_pjrt_client_destroy, xlaxiom_pjrt_executable_destroy,
-    xlaxiom_pjrt_executable_execute, xlaxiom_pjrt_executable_receipt_digest,
-    xlaxiom_pjrt_program_compile,
+    xlaxiom_pjrt_capability_query, xlaxiom_pjrt_client_create, xlaxiom_pjrt_client_destroy,
+    xlaxiom_pjrt_executable_destroy, xlaxiom_pjrt_executable_execute,
+    xlaxiom_pjrt_executable_receipt_digest, xlaxiom_pjrt_program_compile,
 };
+
+/// Safe wrapper over [`xlaxiom_pjrt_capability_query`] returning the plugin's versioned
+/// IR profile and receipt schema capabilities.
+pub fn query_pjrt_capabilities() -> Result<PJRT_Capability_Query_Args, PJRT_Error_Code> {
+    let mut args = PJRT_Capability_Query_Args::new();
+    // SAFETY: `args` points to initialized stack memory with exact `struct_size` and `abi_version`.
+    let code = unsafe { xlaxiom_pjrt_capability_query(&mut args) };
+    if code == PJRT_Error_Code::Ok {
+        Ok(args)
+    } else {
+        Err(code)
+    }
+}
 
 /// Telemetry returned by an SRAM-backed execution cycle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
