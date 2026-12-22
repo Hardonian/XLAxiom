@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Execution, minimization, and fresh-process replay for relational artifacts."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Repeated-execution checks that distinguish a discrepancy from nondeterminism."""
 
 from __future__ import annotations

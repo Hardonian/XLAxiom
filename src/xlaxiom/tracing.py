@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Graph tracing and subgraph extraction for real-world code ingestion.
 
 Bridges arbitrary live Python/JAX callables to XLAxiom's safe declarative Workload IR,

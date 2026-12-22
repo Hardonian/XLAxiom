@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """First-class pytest plugin for XLAxiom differential verification.
 
 Exposes pytest markers, fixtures, and failure hooks that automatically generate

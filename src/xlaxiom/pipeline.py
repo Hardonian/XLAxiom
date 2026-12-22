@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Small composition layer connecting execution and comparison."""
 
 from __future__ import annotations

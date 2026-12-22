@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """NumPy and actual JAX execution adapters with typed observations."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Cloud & hardware commands: GPU, Colab, Cloud TPU/Vertex, OpenXLA, BigQuery, KMS.
 
 Parser registration only; handlers live in :mod:`xlaxiom.cli` so that

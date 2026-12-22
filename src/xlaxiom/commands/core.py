@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Core commands: everyday tensor/checkpoint verification and case workflows.
 
 Parser registration only; handlers live in :mod:`xlaxiom.cli` so that

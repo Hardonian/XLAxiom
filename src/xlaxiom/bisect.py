@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Automated compiler version bisection for regression isolation.
 
 Pinpoints the exact compiler version or release where a numerical divergence

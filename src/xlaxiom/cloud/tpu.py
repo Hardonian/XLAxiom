@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Native Google Cloud TPU provisioning, multi-generation management, and orchestration.
 
 Provides direct Python client management of Google Cloud TPU VMs (v4, v5e, v5p,

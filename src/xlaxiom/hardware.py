@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Real CUDA/GPU hardware discovery, capability gating, and isolated GPU validation.
 
 This module is deliberately capability-only. It never mutates the host driver, never

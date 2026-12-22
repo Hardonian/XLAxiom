@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Google Cloud KMS cryptographic attestation and SLSA v1.0 provenance generation.
 
 Provides hardware-backed asymmetric signing via Google Cloud Key Management Service

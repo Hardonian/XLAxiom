@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Cross-hardware numerical drift auditing and precision signature classification.
 
 Identifies hardware-specific floating-point discrepancies across CPU, NVIDIA GPU (TF32),

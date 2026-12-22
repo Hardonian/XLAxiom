@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 [package]
 name = "xlaxiom-core"
 description = "Zero-dependency no_std core primitives (SHA-256, IEEE-754 ULP, DType, Shape, PRNG) for XLAxiom."

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Versioned, declarative workload model and safe operation registry."""
 
 from __future__ import annotations

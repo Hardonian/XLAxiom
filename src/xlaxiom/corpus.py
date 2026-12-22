@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A curated corpus of reproduced findings and metamorphic properties.
 
 Roadmap item 3. The corpus is deliberately small and every entry is *earned*: a

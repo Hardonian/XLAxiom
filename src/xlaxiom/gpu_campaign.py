@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A small, bounded real-GPU campaign plus the JAX #40634 historical study.
 
 This module runs only after every GPU probe has passed. It is deliberately small:

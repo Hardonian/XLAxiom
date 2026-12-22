@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Golden-file (snapshot) testing for numerical outputs.
 
 Record a trusted result once, then compare every future run against it. Mismatches raise

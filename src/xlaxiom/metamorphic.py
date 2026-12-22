@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Curated, declarative metamorphic properties for numerical execution evidence.
 
 The checked-in corpus only selects from this fixed builder registry.  Its JSON data is

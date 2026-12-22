@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 [package]
 name = "xlaxiom-receipt"
 description = "Deterministic proof-carrying compilation receipts and RFC 6962 Merkle verification for XLAxiom."

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Checkpoint and tensor sanity linter.
 
 Detects silent corruption, numerical defects, and inference latency risks across

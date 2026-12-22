@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Mutation testing and sharpness evaluation for metamorphic relations.
 
 Systematically synthesizes intentional semantic and syntactic compiler fault mutations

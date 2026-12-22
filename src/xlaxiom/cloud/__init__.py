@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Google Cloud Platform (GCP) and accelerator ecosystem integration for XLAxiom."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Quantization and precision-loss risk auditing.
 
 Simulates floating-point truncation across modern AI precision formats:

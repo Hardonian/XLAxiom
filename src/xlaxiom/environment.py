@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Checksummed host-environment evidence for independent reproduction review."""
 
 from __future__ import annotations

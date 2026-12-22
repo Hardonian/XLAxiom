@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Vertex AI Custom Job configuration and Kubeflow Pipelines (KFP) integration.
 
 Enables automated execution of compiler differential campaigns and bisection runs

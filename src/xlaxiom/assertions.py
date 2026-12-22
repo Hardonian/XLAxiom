@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """High-level, ergonomic numerical assertions and diagnostic diffing.
 
 Provides drop-in replacements for ``torch.testing.assert_close`` and

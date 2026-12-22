@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Google BigQuery schema definitions and telemetry exporter for compiler regression campaigns.
 
 Enables streaming ingestion of campaign ledgers, metamorphic property test matrices,

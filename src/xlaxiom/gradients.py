@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Bounded declarative scalar AD cases with independent analytic references."""
 
 from __future__ import annotations

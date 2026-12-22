@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Capability-only CUDA discovery; never silently substitutes CPU.
 
 A requested accelerator that is absent, busy, or numerically unsupported is reported

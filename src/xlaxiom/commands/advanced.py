@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Advanced commands: metamorphic, property, corpus, matrix and research tooling.
 
 Parser registration only; handlers live in :mod:`xlaxiom.cli` so that
