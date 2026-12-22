@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Google Cloud Storage (GCS) URI handler for transparent artifact reading and writing.
 
 Enables native reading and writing of checksummed cases, relational artifacts,

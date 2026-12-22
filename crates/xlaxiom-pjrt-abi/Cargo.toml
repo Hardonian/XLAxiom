@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 [package]
 name = "xlaxiom-pjrt-abi"
 description = "Safe PJRT-compatible C ABI plugin and zero-heap SRAM arena for XLAxiom."

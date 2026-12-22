@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Interactive tensor diff visualizer and offline HTML dashboard generator.
 
 Generates standalone, responsive single-file dashboards with an inline-SVG error-percentile

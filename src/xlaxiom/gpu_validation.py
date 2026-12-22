@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Bounded GPU validation for XLAxiom on real, explicitly selected CUDA devices.
 
 Every path here is capability-gated and honest:

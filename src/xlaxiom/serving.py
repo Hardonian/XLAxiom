@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Top-k logprob parity for live serving engines (vLLM, SGLang, any OpenAI-compatible server).
 
 OpenAI-compatible ``/v1/completions`` endpoints expose only the top-k log-probabilities of each

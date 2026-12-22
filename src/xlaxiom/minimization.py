@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Deterministic, failure-preserving reduction for declarative workloads."""
 
 from __future__ import annotations

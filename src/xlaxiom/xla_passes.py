@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """XLA compiler optimization pass isolation and HLO graph divergence pinpointing.
 
 Pinpoints the exact XLA compiler pass (e.g. algebraic-simplifier, dot-decomposer,

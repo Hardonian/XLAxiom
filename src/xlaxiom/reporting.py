@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Evidence-first JSON and Markdown reporting, including a non-filing issue draft."""
 
 from __future__ import annotations

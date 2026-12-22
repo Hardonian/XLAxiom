@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Explicit trusted adapters for documented historical regressions."""
 
 from __future__ import annotations

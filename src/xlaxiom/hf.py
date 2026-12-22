@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """HuggingFace checkpoint parity, Safetensors auditing, and serving engine verification.
 
 Audits weight drift, quantized representation fidelity, and serving engine logit parity

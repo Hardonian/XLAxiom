@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Checksummed portable JSON evidence artifacts; no pickle or executable payloads."""
 
 from __future__ import annotations

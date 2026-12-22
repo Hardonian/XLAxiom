@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Arithmetic intensity and roofline efficiency profiler.
 
 Analyzes tensor workload graphs to quantify FLOP counts, memory traffic footprints,

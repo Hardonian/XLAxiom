@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Reviewed, subprocess-only CPU runtime profiles for reproducibility studies."""
 
 from __future__ import annotations

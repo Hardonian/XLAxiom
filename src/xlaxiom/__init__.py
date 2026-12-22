@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """XLAxiom: evidence-first differential testing, kernel fuzzing, and numerical verification."""
 
 from ._version import __version__

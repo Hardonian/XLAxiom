@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Continuous Integration regression gate, PR commenting bot, and summary generator.
 
 Formats GitHub Actions step summaries, sticky PR comments, and CI/CD quality gate

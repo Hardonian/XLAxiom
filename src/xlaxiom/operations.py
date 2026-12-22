@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Closed operation metadata shared by validation and execution.
 
 Keeping arity, execution spelling, and structural behavior in one place prevents a

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The stable command-line interface for the CPU-first evidence pipeline."""
 
 from __future__ import annotations

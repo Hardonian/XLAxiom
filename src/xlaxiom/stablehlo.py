@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """StableHLO MLIR text dialect exporter for OpenXLA compiler pipelines.
 
 Enables pure, direct compilation targeting StableHLO without third-party compiler

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Automated tolerance calibration for non-flaky CI/CD testing.
 
 Empirically measures the intrinsic stochastic variance of model kernels

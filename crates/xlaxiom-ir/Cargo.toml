@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 [package]
 name = "xlaxiom-ir"
 description = "Typed StableHLO + OpenXLA Shardy IR, IEEE-754 safe compiler passes, SPMD simulator, and differential fuzzer for XLAxiom."

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Automated upstream issue formatter and evidence packager.
 
 Generates pre-formatted, audit-ready GitHub Issue markdown packages tailored

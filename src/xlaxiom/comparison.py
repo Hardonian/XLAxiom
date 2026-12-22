@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Explicit numerical policies and discrepancy classification."""
 
 from __future__ import annotations

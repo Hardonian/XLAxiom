@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Pure-Python reference interpreter for StableHLO operations following OpenXLA semantics.
 
 Provides a formal, independent ground-truth oracle directly executing StableHLO

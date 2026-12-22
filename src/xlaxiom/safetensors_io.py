@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Dependency-free ``.safetensors`` reader/writer with bfloat16 and sharded-checkpoint support.
 
 The reference ``safetensors.numpy`` loader cannot read ``BF16`` tensors (NumPy has no native

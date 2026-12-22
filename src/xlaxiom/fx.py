@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """PyTorch FX Graph ingestion and export adapter for differential compiler testing.
 
 Translates between PyTorch 2.0 FX graph representations (torch.fx.GraphModule) and

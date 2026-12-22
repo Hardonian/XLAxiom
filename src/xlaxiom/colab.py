@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Interactive Google Colab notebook generation and Colab surface integration.
 
 Generates self-contained, one-click interactive reproduction notebooks for

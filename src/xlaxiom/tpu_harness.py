@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Cloud TPU device discovery, topology extraction, and execution harness.
 
 Provides discovery and extraction of Google Cloud TPU pod topologies (v5e ViperLite,

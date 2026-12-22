@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Google Cloud Logging and OpenTelemetry distributed tracing integration.
 
 Provides structured Cloud Logging payloads and OpenTelemetry compiler execution spans

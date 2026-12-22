@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Portable, conservative comparison of bounded benchmark evidence records."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Single-host multi-device SPMD sharding and collective communication simulator.
 
 Simulates distributed device meshes, PartitionSpecs, and collective operations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Safe portable bundle creation and validation using checksummed JSON and ZIP."""
 
 from __future__ import annotations

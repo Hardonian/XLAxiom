@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Hypothesis-like metamorphic invariant test decorators for neural networks and tensor operations.
 
 Verifies mathematical invariants such as batch-padding invariance, scale equivariance/invariance,

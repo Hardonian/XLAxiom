@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Google Flax and MaxText neural network module adapters.
 
 Bridges Flax Linen and Google MaxText layer components (MultiHeadAttention,

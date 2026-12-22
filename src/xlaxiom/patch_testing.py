@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Universal test interceptor and diagnostic enhancer for PyTorch and NumPy assertions.
 
 Transparently wraps ``torch.testing.assert_close`` and ``numpy.testing.assert_allclose``

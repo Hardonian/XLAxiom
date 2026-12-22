@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Fail-closed equivalence checks for execution outcomes, including exceptions."""
 
 from __future__ import annotations

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Detached OpenSSL signatures for release evidence, without storing private keys."""
 
 from __future__ import annotations

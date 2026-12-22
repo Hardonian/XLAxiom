@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Isolated uv-backed execution for separately resolved JAX environments."""
 
 from __future__ import annotations

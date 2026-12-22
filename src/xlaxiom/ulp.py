@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Units-in-the-last-place (ULP) error measurement.
 
 ULP distance is the number of representable floating-point values between two numbers. Unlike

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Checksummed, resumable campaign-shard ledger with no executable payloads."""
 
 from __future__ import annotations

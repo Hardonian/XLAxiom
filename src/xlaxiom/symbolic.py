@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Symbolic dimension and dynamic shape modeling for compiler testing.
 
 Enables compilation verification across parametric batch sizes, variable sequence

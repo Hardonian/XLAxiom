@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Neural network layer-by-layer parity auditing and divergence localization.
 
 Traces intermediate layer activations across PyTorch modules, Flax Linen/NNX models,

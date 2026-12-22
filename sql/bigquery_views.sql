@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: Apache-2.0
 -- ============================================================================
 -- XLAxiom Enterprise BigQuery Telemetry Views
 -- Target: Google BigQuery Studio & Looker Studio Analytics

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Isolated version runner for the trusted #40634 study adapter."""
 
 from __future__ import annotations

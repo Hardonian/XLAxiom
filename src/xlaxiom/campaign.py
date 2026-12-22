@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Bounded, deterministic CPU discovery campaigns over trusted generated workloads."""
 
 from __future__ import annotations

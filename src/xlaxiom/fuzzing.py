@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Differential fuzzing and shape-minimization engine for custom GPU/TPU kernels.
 
 Specifically designed for Triton, JAX Pallas, Mojo, CUDA, and custom ops.
