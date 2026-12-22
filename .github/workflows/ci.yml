@@ -57,6 +57,10 @@ jobs:
       - name: Verify lockfile
         run: uv lock --check
       - run: uv sync --python ${{ matrix.python-version }} --extra dev --frozen
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build release xlaxiom-compile
+        run: cargo build --locked --release --bin xlaxiom-compile
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src
@@ -202,6 +206,10 @@ jobs:
       - name: Verify lockfile
         run: uv lock --check
       - run: uv sync --python 3.12 --extra dev --frozen
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build release xlaxiom-compile
+        run: cargo build --locked --release --bin xlaxiom-compile
       - name: Run test suite
         shell: bash
         run: |
@@ -235,6 +243,10 @@ jobs:
       - name: Verify lockfile
         run: uv lock --check
       - run: uv sync --python 3.12 --extra dev --frozen
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build release xlaxiom-compile
+        run: cargo build --locked --release --bin xlaxiom-compile
       - name: Run test suite
         run: uv run pytest --junitxml=pytest-windows.xml
 
