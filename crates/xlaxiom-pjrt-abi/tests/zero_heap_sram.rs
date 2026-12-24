@@ -198,6 +198,19 @@ fn sram_client_buffer_roundtrip_and_execute_zero_heap_allocations() {
     ];
     let mut host_out: [f32; 4] = [0.0; 4];
 
+    // Warm up one-time Miri/runtime initialization (e.g. panic/unwind TLS) outside
+    // the measured zero-heap window so the assertions cover only the SRAM path.
+    {
+        let mut warmup_sram = AlignedSram2K([0u8; 2048]);
+        let mut warmup_args =
+            PJRT_Client_Create_Args::with_sram(PJRT_Platform_Kind::Cpu, &mut warmup_sram.0);
+        // SAFETY: Stack arguments and backing SRAM remain valid for this scope.
+        if unsafe { xlaxiom_pjrt_client_create(&mut warmup_args) } == PJRT_Error_Code::Ok {
+            // SAFETY: Client handle was created successfully by the call above.
+            let _ = unsafe { xlaxiom_pjrt_client_destroy(warmup_args.client) };
+        }
+    }
+
     HEAP_ALLOCS.store(0, Ordering::SeqCst);
 
     let mut create_args =
