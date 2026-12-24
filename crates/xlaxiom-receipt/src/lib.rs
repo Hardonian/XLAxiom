@@ -17,6 +17,7 @@
 
 pub mod error;
 pub mod merkle;
+pub mod merkle_verify;
 pub mod receipt;
 pub mod tamper;
 

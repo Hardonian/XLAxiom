@@ -8,20 +8,28 @@
 //! - Split rule for `n > 1`: largest power of two strictly less than `n` (`k < n <= 2k`),
 //!   with **no odd-leaf duplication**, eliminating CVE-2012-2459 second-preimage / tail-duplication malleability.
 
-use xlaxiom_core::{ct_eq_32, hex_encode, sha256, Sha256};
+use xlaxiom_core::{ct_eq_32, hex_encode, Sha256};
 
 use crate::error::ReceiptError;
+pub use crate::merkle_verify::{
+    checked_largest_power_of_two_lt, compute_merkle_root_from_hashes, compute_rfc6962_path,
+    fold_rfc6962_audit_path, hash_empty, hash_internal, verify_merkle_inclusion_root,
+    MerkleVerifyError, Rfc6962Path, LEAF_DOMAIN_PREFIX, MAX_MERKLE_DEPTH, NODE_DOMAIN_PREFIX,
+};
 
-/// RFC 6962 leaf domain separation byte (`0x00`).
-pub const LEAF_DOMAIN_PREFIX: u8 = 0x00;
-
-/// RFC 6962 interior node domain separation byte (`0x01`).
-pub const NODE_DOMAIN_PREFIX: u8 = 0x01;
-
-/// Computes the RFC 6962 empty Merkle tree root: `SHA256(b"")`.
-#[must_use]
-pub fn hash_empty() -> [u8; 32] {
-    sha256(b"")
+impl From<MerkleVerifyError> for ReceiptError {
+    fn from(err: MerkleVerifyError) -> Self {
+        match err {
+            MerkleVerifyError::EmptyTree => Self::MerkleEmptyTree,
+            MerkleVerifyError::IndexOutOfBounds { index, leaf_count } => {
+                Self::MerkleIndexOutOfBounds { index, leaf_count }
+            }
+            MerkleVerifyError::ProofLengthMismatch { expected, actual } => {
+                Self::MerkleProofLengthMismatch { expected, actual }
+            }
+            MerkleVerifyError::RootMismatch => Self::MerkleProofRootMismatch,
+        }
+    }
 }
 
 /// Computes the RFC 6962 domain-separated leaf hash: `SHA256(0x00 || leaf)`.
@@ -33,16 +41,6 @@ pub fn hash_leaf(leaf: &[u8]) -> [u8; 32] {
     hasher.finalize()
 }
 
-/// Computes the RFC 6962 domain-separated interior node hash: `SHA256(0x01 || left || right)`.
-#[must_use]
-pub fn hash_internal(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
-    let mut hasher = Sha256::new();
-    hasher.update(&[NODE_DOMAIN_PREFIX]);
-    hasher.update(left);
-    hasher.update(right);
-    hasher.finalize()
-}
-
 /// Returns the largest power of two strictly less than `n` (`k < n <= 2*k`) for `n >= 2`.
 ///
 /// # Panics
@@ -50,8 +48,7 @@ pub fn hash_internal(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
 #[inline]
 #[must_use]
 pub fn largest_power_of_two_lt(n: usize) -> usize {
-    assert!(n >= 2, "largest_power_of_two_lt requires n >= 2");
-    1usize << (usize::BITS - 1 - (n - 1).leading_zeros())
+    checked_largest_power_of_two_lt(n).expect("largest_power_of_two_lt requires n >= 2")
 }
 
 /// Computes the RFC 6962 Merkle tree root directly from raw leaf byte slices.
@@ -69,16 +66,7 @@ pub fn compute_merkle_root<T: AsRef<[u8]>>(leaves: &[T]) -> [u8; 32] {
 /// For empty slice, returns `SHA256(b"")`. Never duplicates odd trailing leaves.
 #[must_use]
 pub fn merkle_root_from_leaf_hashes(leaf_hashes: &[[u8; 32]]) -> [u8; 32] {
-    match leaf_hashes.len() {
-        0 => hash_empty(),
-        1 => leaf_hashes[0],
-        n => {
-            let k = largest_power_of_two_lt(n);
-            let left = merkle_root_from_leaf_hashes(&leaf_hashes[..k]);
-            let right = merkle_root_from_leaf_hashes(&leaf_hashes[k..]);
-            hash_internal(&left, &right)
-        }
-    }
+    compute_merkle_root_from_hashes(leaf_hashes)
 }
 
 /// Non-malleable RFC 6962 inclusion proof for a single leaf in a Merkle tree of size `leaf_count`.
@@ -112,56 +100,14 @@ impl MerkleInclusionProof {
     /// Verifies `self.leaf_hash` and `self.audit_path` reconstruct `expected_root`
     /// under exact RFC 6962 `(leaf_index, leaf_count)` tree geometry.
     pub fn verify_root(&self, expected_root: &[u8; 32]) -> Result<(), ReceiptError> {
-        if self.leaf_count == 0 {
-            return Err(ReceiptError::MerkleEmptyTree);
-        }
-        if self.leaf_index >= self.leaf_count {
-            return Err(ReceiptError::MerkleIndexOutOfBounds {
-                index: self.leaf_index,
-                leaf_count: self.leaf_count,
-            });
-        }
-
-        // Record top-down split decisions (whether the target leaf lies in the left subtree).
-        // For any `usize` up to 64 bits, depth <= 64.
-        let mut is_left_stack = [false; usize::BITS as usize + 1];
-        let mut depth = 0usize;
-        let mut n = self.leaf_count;
-        let mut m = self.leaf_index;
-        while n > 1 {
-            let k = largest_power_of_two_lt(n);
-            if m < k {
-                is_left_stack[depth] = true;
-                n = k;
-            } else {
-                is_left_stack[depth] = false;
-                m -= k;
-                n -= k;
-            }
-            depth += 1;
-        }
-
-        if self.audit_path.len() != depth {
-            return Err(ReceiptError::MerkleProofLengthMismatch {
-                expected: depth,
-                actual: self.audit_path.len(),
-            });
-        }
-
-        let mut acc = self.leaf_hash;
-        for (step, sibling) in self.audit_path.iter().enumerate() {
-            let is_left = is_left_stack[depth - 1 - step];
-            acc = if is_left {
-                hash_internal(&acc, sibling)
-            } else {
-                hash_internal(sibling, &acc)
-            };
-        }
-
-        if !ct_eq_32(&acc, expected_root) {
-            return Err(ReceiptError::MerkleProofRootMismatch);
-        }
-        Ok(())
+        verify_merkle_inclusion_root(
+            self.leaf_index,
+            self.leaf_count,
+            &self.leaf_hash,
+            &self.audit_path,
+            expected_root,
+        )
+        .map_err(ReceiptError::from)
     }
 
     /// Serializes this inclusion proof as canonical sorted-key JSON.
