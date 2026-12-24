@@ -12,10 +12,16 @@ import struct
 import subprocess
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
 from .model import Workload, infer_dtype, infer_shape
+from .pjrt_bridge import (
+    compile_mlir_in_process,
+    max_ulp_f32 as bridge_max_ulp_f32,
+    sram_execute_unary_f32 as bridge_sram_execute_unary_f32,
+)
 from .receipts import (
     U64_MAX,
     CompilationReceipt,
@@ -531,7 +537,8 @@ def _verify_cache_artifact(
     if compute_cache_key(artifact.source_mlir, receipt.precision_contract) != artifact.cache_key:
         raise ReceiptVerificationError("cache_key_mismatch", "Source or precision policy changed")
     fallback = any(p.pass_name == "python-fallback-identity" for p in receipt.passes)
-    if artifact.engine != ("python-fallback" if fallback else "xlaxiom-compile-rust"):
+    valid_engines = {"python-fallback"} if fallback else {"xlaxiom-compile-rust", "xlaxiom-capi-rust"}
+    if artifact.engine not in valid_engines:
         raise ReceiptVerificationError("engine_mismatch", "Compiler does not match receipt passes")
 
 
@@ -706,6 +713,89 @@ def find_xlaxiom_compile_binary() -> Path | None:
     return None
 
 
+def _parse_and_verify_compile_payload(
+    stdout_text: str,
+    *,
+    workload_sha256: str,
+    cache_key: str,
+    canonical_mlir: str,
+    expected_source_ir_sha256: str,
+    expected_mesh_sha256: str,
+    hmac_key: bytes | None,
+    engine: str,
+) -> CompiledWorkloadArtifact:
+    parsed = parse_canonical_json(stdout_text.strip())
+    if not isinstance(parsed, dict):
+        raise ReceiptVerificationError(
+            "json_type_mismatch", "xlaxiom-compile output must be a JSON object"
+        )
+    mapping = dict(parsed)
+    schema_version = _require_str(mapping.get("schema_version"), "compile_output.schema_version")
+    if schema_version != COMPILE_SCHEMA_VERSION:
+        raise ReceiptVerificationError(
+            "schema_version_mismatch",
+            f"expected {COMPILE_SCHEMA_VERSION!r}, got {schema_version!r}",
+        )
+
+    optimized_mlir = _require_str(mapping.get("optimized_mlir"), "compile_output.optimized_mlir")
+    cost_before = ModuleCostReport.from_json_value(
+        mapping.get("cost_before"), context="compile_output.cost_before"
+    )
+    cost_after = ModuleCostReport.from_json_value(
+        mapping.get("cost_after"), context="compile_output.cost_after"
+    )
+    if "stablehlo_version" in mapping:
+        _check_version(mapping["stablehlo_version"])
+    receipt_val = mapping.get("receipt")
+    expected_target_ir_sha256 = hashlib.sha256(optimized_mlir.encode("utf-8")).hexdigest()
+    receipt = verify_receipt_json(
+        to_canonical_json(receipt_val),
+        strict_canonical=True,
+        expected_source_ir_sha256=expected_source_ir_sha256,
+        expected_target_ir_sha256=expected_target_ir_sha256,
+        expected_mesh_commitment_sha256=expected_mesh_sha256,
+        hmac_key=hmac_key,
+        require_hmac=(hmac_key is not None),
+    )
+    return CompiledWorkloadArtifact(
+        workload_sha256=workload_sha256,
+        cache_key=cache_key,
+        source_mlir=canonical_mlir,
+        optimized_mlir=optimized_mlir,
+        cost_before=cost_before,
+        cost_after=cost_after,
+        receipt=receipt,
+        cache_hit=False,
+        engine=engine,
+    )
+
+
+def fast_max_ulp_f32(
+    actual: object,
+    desired: object,
+    *,
+    allow_python_fallback: bool = True,
+) -> float:
+    """In-process C-ABI fast path for exact `float32` max ULP error with NumPy fallback."""
+    return bridge_max_ulp_f32(actual, desired, allow_python_fallback=allow_python_fallback)
+
+
+def fast_sram_unary_f32(
+    op_name: str,
+    values: object,
+    *,
+    sram_bytes: int | None = None,
+    allow_python_fallback: bool = True,
+) -> tuple[np.ndarray[Any, Any], int]:
+    """In-process C-ABI SRAM unary `float32` fast path with NumPy fallback."""
+    return bridge_sram_execute_unary_f32(
+        op_name,
+        values,
+        sram_bytes=sram_bytes,
+        allow_python_fallback=allow_python_fallback,
+    )
+
+
 def compile_workload_with_receipt(
     workload: Workload,
     *,
@@ -713,8 +803,9 @@ def compile_workload_with_receipt(
     hmac_key: bytes | None = None,
     allow_python_fallback: bool = True,
     stablehlo_version: str = STABLEHLO_VERSION,
+    prefer_in_process: bool = False,
 ) -> CompiledWorkloadArtifact:
-    """Compile `workload` via Rust `xlaxiom-compile` (or Python fallback) and verify its receipt."""
+    """Compile `workload` via Rust `xlaxiom-capi` / `xlaxiom-compile` (or Python fallback) and verify its receipt."""
     _check_version(stablehlo_version)
     workload.validate()
     if hmac_key is not None and len(hmac_key) == 0:
@@ -739,132 +830,117 @@ def compile_workload_with_receipt(
             # Different workload labels and seeds may share the same canonical IR.
             return replace(cached, workload_sha256=workload_sha256)
 
-    binary = find_xlaxiom_compile_binary()
-    if binary is not None:
-        cmd = [str(binary), "--mlir", "-"]
-        mlir_input = canonical_mlir if needs_canonical_input else source_mlir
-        mlir_input = mlir_input.replace(
-            "module @xlaxiom {",
-            f'module @xlaxiom attributes {{xlaxiom.stablehlo_version = "{stablehlo_version}"}} {{',
-            1,
-        )
-        mlir_bytes = mlir_input.encode("utf-8")
-        if hmac_key is not None:
-            cmd.append("--hmac-key-stdin")
-            stdin_payload = struct.pack(">I", len(hmac_key)) + hmac_key + mlir_bytes
-        else:
-            stdin_payload = mlir_bytes
+    mlir_input = canonical_mlir if needs_canonical_input else source_mlir
+    mlir_input = mlir_input.replace(
+        "module @xlaxiom {",
+        f'module @xlaxiom attributes {{xlaxiom.stablehlo_version = "{stablehlo_version}"}} {{',
+        1,
+    )
+
+    capi_json: str | None = None
+    if prefer_in_process or os.environ.get("XLAXIOM_USE_CAPI", "").strip() == "1":
         try:
-            proc = subprocess.run(
-                cmd,
-                input=stdin_payload,
-                capture_output=True,
-                check=False,
-            )
-            stdout_text = proc.stdout.decode("utf-8")
-            stderr_text = proc.stderr.decode("utf-8", errors="replace")
-        except (OSError, UnicodeError) as exc:
-            raise ReceiptVerificationError(
-                "compiler_io_error", "Cannot run the compiler or decode its output"
-            ) from exc
-        if proc.returncode != 0:
+            capi_json = compile_mlir_in_process(mlir_input, hmac_key=hmac_key, enable_egraph=True)
+        except (OSError, RuntimeError, ValueError) as exc:
             raise ReceiptVerificationError(
                 "compiler_rejected_mlir",
-                f"xlaxiom-compile failed with exit code {proc.returncode}: {stderr_text.strip()}",
-            )
+                f"xlaxiom-capi in-process compilation failed: {exc}",
+            ) from exc
 
-        parsed = parse_canonical_json(stdout_text.strip())
-        if not isinstance(parsed, dict):
-            raise ReceiptVerificationError(
-                "json_type_mismatch", "xlaxiom-compile output must be a JSON object"
-            )
-        mapping = dict(parsed)
-        schema_version = _require_str(
-            mapping.get("schema_version"), "compile_output.schema_version"
-        )
-        if schema_version != COMPILE_SCHEMA_VERSION:
-            raise ReceiptVerificationError(
-                "schema_version_mismatch",
-                f"expected {COMPILE_SCHEMA_VERSION!r}, got {schema_version!r}",
-            )
-
-        optimized_mlir = _require_str(
-            mapping.get("optimized_mlir"), "compile_output.optimized_mlir"
-        )
-        cost_before = ModuleCostReport.from_json_value(
-            mapping.get("cost_before"), context="compile_output.cost_before"
-        )
-        cost_after = ModuleCostReport.from_json_value(
-            mapping.get("cost_after"), context="compile_output.cost_after"
-        )
-        if "stablehlo_version" in mapping:
-            _check_version(mapping["stablehlo_version"])
-        receipt_val = mapping.get("receipt")
-        expected_target_ir_sha256 = hashlib.sha256(optimized_mlir.encode("utf-8")).hexdigest()
-        receipt = verify_receipt_json(
-            to_canonical_json(receipt_val),
-            strict_canonical=True,
-            expected_source_ir_sha256=expected_source_ir_sha256,
-            expected_target_ir_sha256=expected_target_ir_sha256,
-            expected_mesh_commitment_sha256=expected_mesh_sha256,
-            hmac_key=hmac_key,
-            require_hmac=(hmac_key is not None),
-        )
-        artifact = CompiledWorkloadArtifact(
+    if capi_json is not None:
+        artifact = _parse_and_verify_compile_payload(
+            capi_json,
             workload_sha256=workload_sha256,
             cache_key=cache_key,
-            source_mlir=canonical_mlir,
-            optimized_mlir=optimized_mlir,
-            cost_before=cost_before,
-            cost_after=cost_after,
-            receipt=receipt,
-            cache_hit=False,
-            engine="xlaxiom-compile-rust",
+            canonical_mlir=canonical_mlir,
+            expected_source_ir_sha256=expected_source_ir_sha256,
+            expected_mesh_sha256=expected_mesh_sha256,
+            hmac_key=hmac_key,
+            engine="xlaxiom-capi-rust",
         )
     else:
-        if not allow_python_fallback:
-            raise FileNotFoundError(
-                "xlaxiom-compile binary not found and allow_python_fallback=False"
-            )
-        logging.getLogger(__name__).warning(
-            "python_fallback: Rust compiler unavailable, using Python identity compilation"
-        )
-        receipt = CompilationReceipt.build(
-            source_ir_sha256=expected_source_ir_sha256,
-            mesh_commitment_sha256=expected_mesh_sha256,
-            precision_contract=contract,
-            pass_records=[
-                PassRecord(
-                    pass_name="python-fallback-identity",
-                    output_ir_sha256=expected_source_ir_sha256,
-                    observed_max_ulp=0,
-                    signed_zero_preserved=True,
-                    nan_preserved=True,
-                    subnormals_preserved=True,
+        binary = find_xlaxiom_compile_binary()
+        if binary is not None:
+            cmd = [str(binary), "--mlir", "-"]
+            mlir_bytes = mlir_input.encode("utf-8")
+            if hmac_key is not None:
+                cmd.append("--hmac-key-stdin")
+                stdin_payload = struct.pack(">I", len(hmac_key)) + hmac_key + mlir_bytes
+            else:
+                stdin_payload = mlir_bytes
+            try:
+                proc = subprocess.run(
+                    cmd,
+                    input=stdin_payload,
+                    capture_output=True,
+                    check=False,
                 )
-            ],
-            hmac_key=hmac_key,
-        )
-        receipt = verify_receipt_json(
-            receipt.to_canonical_json(),
-            strict_canonical=True,
-            expected_source_ir_sha256=expected_source_ir_sha256,
-            expected_target_ir_sha256=expected_source_ir_sha256,
-            expected_mesh_commitment_sha256=expected_mesh_sha256,
-            hmac_key=hmac_key,
-            require_hmac=(hmac_key is not None),
-        )
-        artifact = CompiledWorkloadArtifact(
-            workload_sha256=workload_sha256,
-            cache_key=cache_key,
-            source_mlir=canonical_mlir,
-            optimized_mlir=canonical_mlir,
-            cost_before=py_cost,
-            cost_after=py_cost,
-            receipt=receipt,
-            cache_hit=False,
-            engine="python-fallback",
-        )
+                stdout_text = proc.stdout.decode("utf-8")
+                stderr_text = proc.stderr.decode("utf-8", errors="replace")
+            except (OSError, UnicodeError) as exc:
+                raise ReceiptVerificationError(
+                    "compiler_io_error", "Cannot run the compiler or decode its output"
+                ) from exc
+            if proc.returncode != 0:
+                raise ReceiptVerificationError(
+                    "compiler_rejected_mlir",
+                    f"xlaxiom-compile failed with exit code {proc.returncode}: {stderr_text.strip()}",
+                )
+
+            artifact = _parse_and_verify_compile_payload(
+                stdout_text,
+                workload_sha256=workload_sha256,
+                cache_key=cache_key,
+                canonical_mlir=canonical_mlir,
+                expected_source_ir_sha256=expected_source_ir_sha256,
+                expected_mesh_sha256=expected_mesh_sha256,
+                hmac_key=hmac_key,
+                engine="xlaxiom-compile-rust",
+            )
+        else:
+            if not allow_python_fallback:
+                raise FileNotFoundError(
+                    "xlaxiom-compile binary not found and allow_python_fallback=False"
+                )
+            logging.getLogger(__name__).warning(
+                "python_fallback: Rust compiler unavailable, using Python identity compilation"
+            )
+            receipt = CompilationReceipt.build(
+                source_ir_sha256=expected_source_ir_sha256,
+                mesh_commitment_sha256=expected_mesh_sha256,
+                precision_contract=contract,
+                pass_records=[
+                    PassRecord(
+                        pass_name="python-fallback-identity",
+                        output_ir_sha256=expected_source_ir_sha256,
+                        observed_max_ulp=0,
+                        signed_zero_preserved=True,
+                        nan_preserved=True,
+                        subnormals_preserved=True,
+                    )
+                ],
+                hmac_key=hmac_key,
+            )
+            receipt = verify_receipt_json(
+                receipt.to_canonical_json(),
+                strict_canonical=True,
+                expected_source_ir_sha256=expected_source_ir_sha256,
+                expected_target_ir_sha256=expected_source_ir_sha256,
+                expected_mesh_commitment_sha256=expected_mesh_sha256,
+                hmac_key=hmac_key,
+                require_hmac=(hmac_key is not None),
+            )
+            artifact = CompiledWorkloadArtifact(
+                workload_sha256=workload_sha256,
+                cache_key=cache_key,
+                source_mlir=canonical_mlir,
+                optimized_mlir=canonical_mlir,
+                cost_before=py_cost,
+                cost_after=py_cost,
+                receipt=receipt,
+                cache_hit=False,
+                engine="python-fallback",
+            )
 
     if cache is not None:
         cache.put(artifact, hmac_key=hmac_key)

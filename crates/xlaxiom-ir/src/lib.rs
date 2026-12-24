@@ -45,9 +45,6 @@ pub use capability::{
 };
 pub use cost::{estimate_module_cost, ModuleCostReport};
 pub use egraph::{EClassId, EGraph, EGraphCostConfig, EGraphOptimizerPass, EGraphStats, ENodeOp};
-pub use egraph::{
-    EClassId, EGraph, EGraphCostConfig, EGraphOptimizerPass, EGraphStats, ENodeOp,
-};
 pub use error::IrError;
 pub use fuzzer::{
     minimize_counterexample, run_differential_fuzz, run_mutation_sharpness_checks, FuzzConfig,

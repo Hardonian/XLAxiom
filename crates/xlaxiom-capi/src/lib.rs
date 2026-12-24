@@ -250,14 +250,18 @@ pub unsafe extern "C" fn xlaxiom_capi_compile_mlir(
                 out_bytes_len,
                 out_json_len.cast::<u8>().cast_const(),
                 size_of::<usize>(),
-            ) || !ranges_are_disjoint(out_json_buf.cast_const(), out_bytes_len, mlir_ptr, mlir_len)
-                || (has_hmac
-                    && !ranges_are_disjoint(
-                        out_json_buf.cast_const(),
-                        out_bytes_len,
-                        hmac_key_ptr,
-                        hmac_key_len,
-                    ))
+            ) || !ranges_are_disjoint(
+                out_json_buf.cast_const(),
+                out_bytes_len,
+                mlir_ptr,
+                mlir_len,
+            ) || (has_hmac
+                && !ranges_are_disjoint(
+                    out_json_buf.cast_const(),
+                    out_bytes_len,
+                    hmac_key_ptr,
+                    hmac_key_len,
+                ))
             {
                 return Err(PJRT_Error_Code::InvalidArgument);
             }
@@ -472,7 +476,10 @@ module @xlaxiom {
         assert!(!api_ptr.is_null());
         // SAFETY: `xlaxiom_capi_get_pjrt_api` returns the immutable `'static` `PJRT_API` table.
         let api = unsafe { &*api_ptr };
-        assert_eq!(api.struct_size, core::mem::size_of::<xlaxiom_pjrt_abi::PJRT_Api>());
+        assert_eq!(
+            api.struct_size,
+            core::mem::size_of::<xlaxiom_pjrt_abi::PJRT_Api>()
+        );
     }
 
     #[test]
@@ -500,7 +507,8 @@ module @xlaxiom {
         let mut out_ulp: u64 = 999;
 
         // SAFETY: Valid aligned arrays and disjoint `out_ulp`.
-        let code = unsafe { xlaxiom_capi_max_ulp_f32(a.as_ptr(), b.as_ptr(), a.len(), &mut out_ulp) };
+        let code =
+            unsafe { xlaxiom_capi_max_ulp_f32(a.as_ptr(), b.as_ptr(), a.len(), &mut out_ulp) };
         assert_eq!(code, PJRT_Error_Code::Ok);
         assert_eq!(out_ulp, 2);
 
@@ -616,7 +624,12 @@ module @xlaxiom {
 
     #[test]
     fn capi_sram_execute_unary_f32_zero_heap_and_bounds() {
-        let input = [-0.0_f32, -3.5_f32, f32::from_bits(0x8000_0001), f32::NEG_INFINITY];
+        let input = [
+            -0.0_f32,
+            -3.5_f32,
+            f32::from_bits(0x8000_0001),
+            f32::NEG_INFINITY,
+        ];
         let mut output = [0.0_f32; 4];
         let mut sram = [0u8; 64];
         let mut peak: usize = 0;
