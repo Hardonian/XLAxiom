@@ -114,15 +114,17 @@ def test_marketplace_and_publish_manifests() -> None:
     assert __version__ in sol_def
 
     # Workbench extension
-    ext_path = (root / "marketplace" / "vertex_workbench_extension.json")
+    ext_path = root / "marketplace" / "vertex_workbench_extension.json"
     assert ext_path.exists()
     ext_data = json.loads(ext_path.read_text(encoding="utf-8"))
     assert ext_data["name"] == "xlaxiom-workbench-extension"
     assert ext_data["version"] == __version__
 
-    # PyPI and SLSA GitHub workflow
+    # PyPI and SLSA GitHub release workflow (publish.yml redirects to release.yml)
     pub_path = root / ".github" / "workflows" / "publish.yml"
+    release_path = root / ".github" / "workflows" / "release.yml"
     assert pub_path.exists()
-    pub_text = pub_path.read_text(encoding="utf-8")
-    assert "gh-action-pypi-publish" in pub_text
-    assert "attest-build-provenance" in pub_text
+    assert release_path.exists()
+    release_text = release_path.read_text(encoding="utf-8")
+    assert "gh-action-pypi-publish" in release_text
+    assert "actions/attest" in release_text
