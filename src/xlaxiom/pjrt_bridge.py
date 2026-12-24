@@ -272,7 +272,9 @@ class PjrtCapiBridge:
     ) -> tuple[np.ndarray[Any, Any], int]:
         key = op_name.lower()
         if key not in UNARY_OP_CODES:
-            raise ValueError(f"Unsupported unary op {op_name!r}; expected one of {sorted(UNARY_OP_CODES)}")
+            raise ValueError(
+                f"Unsupported unary op {op_name!r}; expected one of {sorted(UNARY_OP_CODES)}"
+            )
         arr = np.ascontiguousarray(values, dtype=np.float32)
         out = np.empty_like(arr)
         n = int(arr.size)

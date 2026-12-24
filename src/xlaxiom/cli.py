@@ -1894,14 +1894,10 @@ def _detect_rustc_version() -> str:
 
 
 def _detect_git_commit_sha() -> str:
-    proc = subprocess.run(
-        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False
-    )
+    proc = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
     sha = proc.stdout.strip().lower()
     if proc.returncode != 0 or len(sha) not in (40, 64):
-        raise RuntimeError(
-            "unable to auto-detect git commit SHA; pass --git-commit-sha explicitly"
-        )
+        raise RuntimeError("unable to auto-detect git commit SHA; pass --git-commit-sha explicitly")
     return sha
 
 

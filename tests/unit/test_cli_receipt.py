@@ -342,9 +342,12 @@ def test_cli_receipt_bind_and_verify_binding_roundtrip_and_tamper(
 
     # Validate emitted binding JSON matches docs/schemas/artifact-binding-v1.schema.json keys.
     schema = json.loads(
-        (Path(__file__).resolve().parents[2] / "docs" / "schemas" / "artifact-binding-v1.schema.json").read_text(
-            encoding="utf-8"
-        )
+        (
+            Path(__file__).resolve().parents[2]
+            / "docs"
+            / "schemas"
+            / "artifact-binding-v1.schema.json"
+        ).read_text(encoding="utf-8")
     )
     emitted = json.loads(binding_path.read_text(encoding="utf-8"))
     assert set(emitted.keys()) == set(schema["required"])

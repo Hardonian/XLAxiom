@@ -17,11 +17,9 @@ from typing import Any
 import numpy as np
 
 from .model import Workload, infer_dtype, infer_shape
-from .pjrt_bridge import (
-    compile_mlir_in_process,
-    max_ulp_f32 as bridge_max_ulp_f32,
-    sram_execute_unary_f32 as bridge_sram_execute_unary_f32,
-)
+from .pjrt_bridge import compile_mlir_in_process
+from .pjrt_bridge import max_ulp_f32 as bridge_max_ulp_f32
+from .pjrt_bridge import sram_execute_unary_f32 as bridge_sram_execute_unary_f32
 from .receipts import (
     U64_MAX,
     CompilationReceipt,
@@ -537,7 +535,9 @@ def _verify_cache_artifact(
     if compute_cache_key(artifact.source_mlir, receipt.precision_contract) != artifact.cache_key:
         raise ReceiptVerificationError("cache_key_mismatch", "Source or precision policy changed")
     fallback = any(p.pass_name == "python-fallback-identity" for p in receipt.passes)
-    valid_engines = {"python-fallback"} if fallback else {"xlaxiom-compile-rust", "xlaxiom-capi-rust"}
+    valid_engines = (
+        {"python-fallback"} if fallback else {"xlaxiom-compile-rust", "xlaxiom-capi-rust"}
+    )
     if artifact.engine not in valid_engines:
         raise ReceiptVerificationError("engine_mismatch", "Compiler does not match receipt passes")
 
@@ -805,7 +805,7 @@ def compile_workload_with_receipt(
     stablehlo_version: str = STABLEHLO_VERSION,
     prefer_in_process: bool = False,
 ) -> CompiledWorkloadArtifact:
-    """Compile `workload` via Rust `xlaxiom-capi` / `xlaxiom-compile` (or Python fallback) and verify its receipt."""
+    """Compile `workload` via Rust `xlaxiom-capi` / `xlaxiom-compile` (or fallback) with receipt."""
     _check_version(stablehlo_version)
     workload.validate()
     if hmac_key is not None and len(hmac_key) == 0:
@@ -882,9 +882,10 @@ def compile_workload_with_receipt(
                     "compiler_io_error", "Cannot run the compiler or decode its output"
                 ) from exc
             if proc.returncode != 0:
+                detail = stderr_text.strip()
                 raise ReceiptVerificationError(
                     "compiler_rejected_mlir",
-                    f"xlaxiom-compile failed with exit code {proc.returncode}: {stderr_text.strip()}",
+                    f"xlaxiom-compile failed with exit code {proc.returncode}: {detail}",
                 )
 
             artifact = _parse_and_verify_compile_payload(

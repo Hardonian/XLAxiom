@@ -463,7 +463,7 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
 
     receipt_parser = commands.add_parser(
         "receipt",
-        help="verify xlaxiom.receipt.v1 receipts and bind/verify xlaxiom.artifact-binding.v1 manifests",
+        help="verify compilation receipts and bind/verify artifact-binding manifests",
     )
     receipt_commands = receipt_parser.add_subparsers(dest="receipt_command", required=True)
     receipt_verify = receipt_commands.add_parser(

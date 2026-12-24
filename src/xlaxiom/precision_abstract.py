@@ -591,7 +591,9 @@ def audit_workload_precision(
         elif spec is not None:
             env[inp.name] = ScalarInterval.finite(float(spec[0]), float(spec[1]))
         else:
-            env[inp.name] = ScalarInterval.finite(float(default_bounds[0]), float(default_bounds[1]))
+            env[inp.name] = ScalarInterval.finite(
+                float(default_bounds[0]), float(default_bounds[1])
+            )
 
     hazards: list[PrecisionHazard] = []
 

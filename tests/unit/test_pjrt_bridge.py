@@ -95,7 +95,9 @@ def test_capi_max_ulp_f32_bit_exact_parity_with_python_ulp_across_edges() -> Non
             if math.isinf(py_ulp):
                 assert math.isinf(rust_ulp)
             else:
-                assert rust_ulp == py_ulp, f"ULP mismatch for bits 0x{edge_bits[i]:08x} vs 0x{edge_bits[j]:08x}"
+                assert rust_ulp == py_ulp, (
+                    f"ULP mismatch for bits 0x{edge_bits[i]:08x} vs 0x{edge_bits[j]:08x}"
+                )
 
     # Vector comparison + empty input + interop fast path.
     rng = np.random.default_rng(2026)

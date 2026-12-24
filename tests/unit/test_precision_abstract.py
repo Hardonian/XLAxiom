@@ -195,7 +195,9 @@ def test_cli_precision_audit_and_rust_compile_precision_hazards(
         ),
         outputs=("q",),
     )
-    case_path = save_case(tmp_path / "case.json", CaseArtifact(workload=workload, provenance="test"))
+    case_path = save_case(
+        tmp_path / "case.json", CaseArtifact(workload=workload, provenance="test")
+    )
     out_path = tmp_path / "audit.json"
 
     rc = main(
