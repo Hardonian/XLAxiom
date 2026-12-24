@@ -18,6 +18,7 @@ COMMANDS: tuple[str, ...] = (
     "diff",
     "lint-checkpoint",
     "quant-audit",
+    "precision-audit",
     "ci-gate",
     "snapshot",
     "checkpoint-audit",
@@ -46,6 +47,7 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         command_lint_checkpoint,
         command_minimize,
         command_outcomes,
+        command_precision_audit,
         command_quant_audit,
         command_report,
         command_reproduce,
@@ -183,6 +185,37 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     )
     quant_parser.add_argument("--output", help="optional output path")
     quant_parser.set_defaults(func=command_quant_audit)
+
+    precision_parser = commands.add_parser(
+        "precision-audit",
+        help="sound FP8 (E4M3/E5M2) and FP16/subnormal interval hazard audit",
+    )
+    precision_parser.add_argument("--case", required=True, help="case artifact JSON path")
+    precision_parser.add_argument(
+        "--input-min",
+        type=float,
+        default=-1.0,
+        help="default lower scalar bound for workload inputs (default: -1.0)",
+    )
+    precision_parser.add_argument(
+        "--input-max",
+        type=float,
+        default=1.0,
+        help="default upper scalar bound for workload inputs (default: 1.0)",
+    )
+    precision_parser.add_argument(
+        "--format",
+        default="all",
+        choices=("all", "fp8_e4m3", "fp8_e5m2", "fp16"),
+        help="precision format to audit (default: all)",
+    )
+    precision_parser.add_argument(
+        "--fail-on-critical",
+        action="store_true",
+        help="exit with code 1 if any critical overflow, NaN, or div-by-zero hazard is found",
+    )
+    precision_parser.add_argument("--output", help="optional JSON audit report output path")
+    precision_parser.set_defaults(func=command_precision_audit)
 
     ci_gate_parser = commands.add_parser("ci-gate", help="continuous numerical regression gate")
     ci_gate_parser.add_argument("--actual", required=True, help="path to candidate .npy tensor")

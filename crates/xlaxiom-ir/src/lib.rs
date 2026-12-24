@@ -26,6 +26,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod abstract_interp;
 pub mod capability;
 pub mod cost;
 pub mod egraph;
@@ -37,6 +38,10 @@ pub mod mlir;
 pub mod passes;
 pub mod verify;
 
+pub use abstract_interp::{
+    analyze_module_precision, HazardKind, HazardSeverity, PrecisionAuditReport, PrecisionFormat,
+    PrecisionHazard, ScalarInterval,
+};
 pub use capability::{
     compiler_capabilities, negotiate_stablehlo_text_version, negotiate_vhlo_bytecode_version,
     CompatibilityStatus, CompilerCapabilities, IrFormat, IrProfileCapability, SemVer,

@@ -9,9 +9,10 @@ use std::collections::BTreeMap;
 
 use xlaxiom_core::{sha256, DType};
 use xlaxiom_ir::{
-    emit_mlir, estimate_module_cost, parse_mlir, verify_module, CommonSubexpressionEliminationPass,
-    CompilerPass, DeadCodeEliminationPass, EGraphOptimizerPass, Ieee754SafeAlgebraicSimplifyPass,
-    Module, ModuleCostReport, ShardyPropagationAndCollectivePass,
+    analyze_module_precision, emit_mlir, estimate_module_cost, parse_mlir, verify_module,
+    CommonSubexpressionEliminationPass, CompilerPass, DeadCodeEliminationPass, EGraphOptimizerPass,
+    Ieee754SafeAlgebraicSimplifyPass, Module, ModuleCostReport, PrecisionAuditReport,
+    PrecisionFormat, ShardyPropagationAndCollectivePass,
 };
 use xlaxiom_receipt::{
     CompilationReceipt, JsonValue, PassRecord, PrecisionContract, VerifyOptions,
@@ -77,6 +78,64 @@ pub fn cost_report_to_json(report: &ModuleCostReport) -> Result<JsonValue, Strin
     map.insert(
         "total_flops".to_string(),
         JsonValue::Uint(report.total_flops),
+    );
+    Ok(JsonValue::Object(map))
+}
+
+/// Converts a [`PrecisionAuditReport`] into a strict canonical [`JsonValue`] object
+/// (encoding floating-point interval bounds as canonical strings for RFC 8785 / integer-only JSON).
+pub fn precision_audit_to_json(report: &PrecisionAuditReport) -> Result<JsonValue, String> {
+    let to_u64 = |v: usize, field: &str| -> Result<u64, String> {
+        u64::try_from(v).map_err(|_| format!("precision field {field} overflows u64"))
+    };
+    let mut hazards_arr = Vec::with_capacity(report.hazards.len());
+    for h in &report.hazards {
+        let mut iv_map = BTreeMap::new();
+        iv_map.insert("max".to_string(), JsonValue::String(format!("{}", h.interval.max)));
+        iv_map.insert("may_be_inf".to_string(), JsonValue::Bool(h.interval.may_be_inf));
+        iv_map.insert("may_be_nan".to_string(), JsonValue::Bool(h.interval.may_be_nan));
+        iv_map.insert(
+            "may_flush_subnormal".to_string(),
+            JsonValue::Bool(h.interval.may_flush_subnormal),
+        );
+        iv_map.insert("min".to_string(), JsonValue::String(format!("{}", h.interval.min)));
+
+        let mut h_map = BTreeMap::new();
+        h_map.insert(
+            "format".to_string(),
+            JsonValue::String(h.format.name().to_string()),
+        );
+        h_map.insert("interval".to_string(), JsonValue::Object(iv_map));
+        h_map.insert(
+            "kind".to_string(),
+            JsonValue::String(h.kind.name().to_string()),
+        );
+        h_map.insert("message".to_string(), JsonValue::String(h.message.clone()));
+        h_map.insert("op_name".to_string(), JsonValue::String(h.op_name.clone()));
+        h_map.insert(
+            "severity".to_string(),
+            JsonValue::String(h.severity.name().to_string()),
+        );
+        h_map.insert(
+            "value_id".to_string(),
+            JsonValue::String(format!("{}", h.value_id)),
+        );
+        hazards_arr.push(JsonValue::Object(h_map));
+    }
+
+    let mut map = BTreeMap::new();
+    map.insert(
+        "critical_hazards".to_string(),
+        JsonValue::Uint(to_u64(report.critical_hazards, "critical_hazards")?),
+    );
+    map.insert("hazards".to_string(), JsonValue::Array(hazards_arr));
+    map.insert(
+        "total_hazards".to_string(),
+        JsonValue::Uint(to_u64(report.total_hazards, "total_hazards")?),
+    );
+    map.insert(
+        "warning_hazards".to_string(),
+        JsonValue::Uint(to_u64(report.warning_hazards, "warning_hazards")?),
     );
     Ok(JsonValue::Object(map))
 }
@@ -180,6 +239,10 @@ pub fn compile_mlir_to_json(
         })
         .map_err(|e| format!("receipt self-verification failed: {e}"))?;
 
+    let precision_report =
+        analyze_module_precision(&current, &BTreeMap::new(), &PrecisionFormat::ALL)
+            .map_err(|e| format!("precision audit error: {e}"))?;
+
     let mut root = BTreeMap::new();
     root.insert("cost_after".to_string(), cost_report_to_json(&cost_after)?);
     root.insert(
@@ -189,6 +252,10 @@ pub fn compile_mlir_to_json(
     root.insert(
         "optimized_mlir".to_string(),
         JsonValue::String(optimized_mlir),
+    );
+    root.insert(
+        "precision_hazards".to_string(),
+        precision_audit_to_json(&precision_report)?,
     );
     root.insert("receipt".to_string(), receipt.to_json_value());
     root.insert(

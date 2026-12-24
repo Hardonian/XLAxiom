@@ -73,7 +73,9 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         command_property_run,
         command_property_sharpness,
         command_readiness,
+        command_receipt_bind,
         command_receipt_verify,
+        command_receipt_verify_binding,
         command_relation_create,
         command_relation_minimize,
         command_relation_report,
@@ -460,7 +462,8 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     corpus_metamorphic.set_defaults(func=command_corpus_metamorphic)
 
     receipt_parser = commands.add_parser(
-        "receipt", help="verify proof-carrying xlaxiom.receipt.v1 compilation receipts"
+        "receipt",
+        help="verify xlaxiom.receipt.v1 receipts and bind/verify xlaxiom.artifact-binding.v1 manifests",
     )
     receipt_commands = receipt_parser.add_subparsers(dest="receipt_command", required=True)
     receipt_verify = receipt_commands.add_parser(
@@ -478,6 +481,114 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         help="allow non-canonical JSON whitespace or key order while keeping strict checks",
     )
     receipt_verify.set_defaults(func=command_receipt_verify)
+
+    receipt_bind = receipt_commands.add_parser(
+        "bind",
+        help="emit a deterministic xlaxiom.artifact-binding.v1 manifest for a built artifact",
+    )
+    receipt_bind.add_argument("--artifact", required=True, help="path to built artifact file")
+    receipt_bind.add_argument(
+        "--artifact-name",
+        default=None,
+        help="logical artifact name (defaults to artifact basename)",
+    )
+    receipt_bind.add_argument(
+        "--receipt",
+        required=True,
+        help="path to xlaxiom.receipt.v1 JSON file (or compile report JSON containing 'receipt')",
+    )
+    receipt_bind.add_argument(
+        "--non-strict-receipt",
+        action="store_true",
+        help="allow non-canonical whitespace when reading the input receipt file",
+    )
+    receipt_bind.add_argument(
+        "--toolchain-version",
+        default=None,
+        help="exact rustc/toolchain version string (defaults to `rustc --version`)",
+    )
+    receipt_bind.add_argument(
+        "--git-commit-sha",
+        default=None,
+        help="lowercase 40/64-hex git commit SHA (defaults to `git rev-parse HEAD`)",
+    )
+    receipt_bind.add_argument(
+        "--param",
+        action="append",
+        default=[],
+        help="canonicalized build/verification parameter as KEY=VALUE (repeatable)",
+    )
+    receipt_bind.add_argument(
+        "--hmac-key-hex",
+        default=None,
+        help="optional hex-encoded HMAC-SHA256 key to seal hmac_sha256_tag",
+    )
+    receipt_bind.add_argument(
+        "--ed25519-private-key",
+        default=None,
+        help="optional PEM private key path for OpenSSL detached Ed25519 signing",
+    )
+    receipt_bind.add_argument(
+        "--output",
+        default=None,
+        help="optional output path for canonical xlaxiom.artifact-binding.v1 JSON",
+    )
+    receipt_bind.set_defaults(func=command_receipt_bind)
+
+    receipt_verify_binding = receipt_commands.add_parser(
+        "verify-binding",
+        help="fail-closed verify an xlaxiom.artifact-binding.v1 manifest",
+    )
+    receipt_verify_binding.add_argument(
+        "--binding", required=True, help="path to artifact-binding manifest JSON file"
+    )
+    receipt_verify_binding.add_argument(
+        "--artifact",
+        default=None,
+        help="optional built artifact path whose SHA-256 must match artifact_sha256",
+    )
+    receipt_verify_binding.add_argument(
+        "--receipt",
+        default=None,
+        help="optional compilation receipt JSON path to verify and cross-check",
+    )
+    receipt_verify_binding.add_argument(
+        "--toolchain-version",
+        default=None,
+        help="optional expected exact toolchain_version string",
+    )
+    receipt_verify_binding.add_argument(
+        "--git-commit-sha",
+        default=None,
+        help="optional expected exact lowercase git_commit_sha",
+    )
+    receipt_verify_binding.add_argument(
+        "--param",
+        action="append",
+        default=None,
+        help="expected canonicalized KEY=VALUE parameter (repeatable; checks exact map equality)",
+    )
+    receipt_verify_binding.add_argument(
+        "--hmac-key-hex",
+        default=None,
+        help="optional hex-encoded HMAC-SHA256 key; requires and verifies hmac_sha256_tag",
+    )
+    receipt_verify_binding.add_argument(
+        "--ed25519-public-key-hex",
+        default=None,
+        help="optional expected 64-hex raw Ed25519 public key",
+    )
+    receipt_verify_binding.add_argument(
+        "--require-ed25519",
+        action="store_true",
+        help="require a valid Ed25519 signature over the binding digest",
+    )
+    receipt_verify_binding.add_argument(
+        "--non-strict",
+        action="store_true",
+        help="allow non-canonical JSON whitespace or key order while keeping strict checks",
+    )
+    receipt_verify_binding.set_defaults(func=command_receipt_verify_binding)
 
     compile_parser = commands.add_parser(
         "compile", help="compile a declarative case with proof-carrying receipt and cache"
