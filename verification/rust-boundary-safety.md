@@ -53,11 +53,12 @@ cargo +nightly miri test --locked -p xlaxiom-core --no-default-features
 cargo +nightly miri test --locked -p xlaxiom-receipt --no-default-features
 cargo +nightly miri test --locked -p xlaxiom-pjrt-abi
 cargo +nightly miri test --locked -p xlaxiom-pjrt-abi --no-default-features
+cargo +nightly miri test --locked -p xlaxiom-capi
 ```
 
-## 5. Kani Bounded Model Checking Specification (Deferred — `cargo-kani` Not Installed Locally)
+## 5. Kani Bounded Model Checking (CI job `kani-receipt`)
 
-Because `cargo-kani` is not installed in the local toolchain or default GitHub Actions runner image, bounded model checking is specified below as a non-destructive drop-in job once Kani is provisioned (e.g., via `model-checking/kani-github-action`):
+The `kani-receipt` CI job runs `model-checking/kani-github-action@v1` with `cargo kani -p xlaxiom-receipt --no-default-features --default-unwind 12`. Harnesses live under `#[cfg(kani)]` in `crates/xlaxiom-receipt/src/merkle_verify.rs` (checked largest power-of-two bounds, bounded `compute_rfc6962_path` invariants, and oversized-depth rejection in `fold_rfc6962_audit_path`). The remaining harness ideas below are still candidates for follow-up expansion:
 
 ### Priority Kani Harnesses (`#[cfg(kani)]`)
 
