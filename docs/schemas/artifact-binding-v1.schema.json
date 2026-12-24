@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hardonian/XLAxiom/blob/main/docs/schemas/artifact-binding-v1.schema.json",
+  "title": "XLAxiom Artifact Binding Manifest v1",
+  "description": "Deterministic canonical JSON manifest (xlaxiom.artifact-binding.v1) cryptographically binding a built artifact's SHA-256 digest to a verified CompilationReceipt (receipt_sha256, merkle_root), rustc/toolchain version, git commit SHA, canonicalized build/verification parameters, optional HMAC-SHA256 tag, and optional detached Ed25519 signature.",
+  "type": "object",
+  "required": [
+    "artifact_name",
+    "artifact_sha256",
+    "binding_sha256",
+    "ed25519_public_key_hex",
+    "ed25519_signature_hex",
+    "git_commit_sha",
+    "hmac_sha256_tag",
+    "merkle_root",
+    "parameters",
+    "receipt_sha256",
+    "schema_version",
+    "toolchain_version"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "xlaxiom.artifact-binding.v1",
+      "description": "Fixed schema identifier."
+    },
+    "artifact_name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Logical name of the built artifact (e.g., xlaxiom-compile, wheel filename, or optimized.mlir)."
+    },
+    "artifact_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hex SHA-256 digest of the built artifact bytes."
+    },
+    "receipt_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hex SHA-256 digest of the bound CompilationReceipt."
+    },
+    "merkle_root": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hex RFC 6962 Merkle root of the bound CompilationReceipt."
+    },
+    "toolchain_version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Exact rustc/toolchain version string used to build or verify the artifact."
+    },
+    "git_commit_sha": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+      "description": "Lowercase git commit SHA (40-char SHA-1 or 64-char SHA-256)."
+    },
+    "parameters": {
+      "type": "object",
+      "description": "Lexicographically sorted canonical build/verification parameter key-value strings.",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "binding_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Domain-separated SHA-256 digest over 'xlaxiom.artifact-binding.v1\\0' || canonical_json(body)."
+    },
+    "hmac_sha256_tag": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Optional RFC 2104/4231 HMAC-SHA256 tag over raw binding_sha256 bytes."
+    },
+    "ed25519_public_key_hex": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Optional 32-byte raw Ed25519 public key (64 lowercase hex chars). Must be paired with ed25519_signature_hex."
+    },
+    "ed25519_signature_hex": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{128}$",
+      "description": "Optional 64-byte detached Ed25519 signature over 'xlaxiom.artifact-binding.v1.ed25519\\0' || binding_sha256 bytes."
+    }
+  },
+  "additionalProperties": false
+}
