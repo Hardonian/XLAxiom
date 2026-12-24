@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "xlaxiom-capi"
+description = "In-process native shared-library (cdylib/rlib) C-ABI bridge for XLAxiom."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Zero third-party dependencies: workspace crates only.
+[dependencies]
+xlaxiom-core = { path = "../xlaxiom-core" }
+xlaxiom-pjrt-abi = { path = "../xlaxiom-pjrt-abi" }
+
+[lints]
+workspace = true

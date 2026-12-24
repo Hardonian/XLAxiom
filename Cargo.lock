@@ -13,6 +13,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "xlaxiom-capi"
+version = "3.3.0"
+dependencies = [
+ "xlaxiom-core",
+ "xlaxiom-pjrt-abi",
+]
+
+[[package]]
 name = "xlaxiom-core"
 version = "3.3.0"
 

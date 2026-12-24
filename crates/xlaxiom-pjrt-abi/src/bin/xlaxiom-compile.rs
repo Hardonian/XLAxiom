@@ -16,8 +16,8 @@ use std::process::ExitCode;
 use xlaxiom_core::{sha256, DType};
 use xlaxiom_ir::{
     emit_mlir, estimate_module_cost, parse_mlir, verify_module, CommonSubexpressionEliminationPass,
-    CompilerPass, DeadCodeEliminationPass, Ieee754SafeAlgebraicSimplifyPass, Module,
-    ModuleCostReport, ShardyPropagationAndCollectivePass,
+    CompilerPass, DeadCodeEliminationPass, EGraphOptimizerPass, Ieee754SafeAlgebraicSimplifyPass,
+    Module, ModuleCostReport, ShardyPropagationAndCollectivePass,
 };
 use xlaxiom_receipt::{
     CompilationReceipt, JsonValue, PassRecord, PrecisionContract, VerifyOptions,
@@ -79,6 +79,7 @@ struct CliConfig {
     hmac_key_arg: Option<ZeroizingKey>,
     allow_insecure_hmac_key_arg: bool,
     max_ulp: Option<u64>,
+    enable_egraph: bool,
     show_help: bool,
 }
 
@@ -100,6 +101,7 @@ where
         hmac_key_arg: None,
         allow_insecure_hmac_key_arg: allow_insecure_env,
         max_ulp: None,
+        enable_egraph: true,
         show_help: false,
     };
 
@@ -135,6 +137,12 @@ where
                     return Err("--max-ulp requires an unsigned integer argument".to_string());
                 };
                 cfg.max_ulp = Some(parse_u64(&val, "--max-ulp")?);
+            }
+            "--egraph" => {
+                cfg.enable_egraph = true;
+            }
+            "--no-egraph" => {
+                cfg.enable_egraph = false;
             }
             other => {
                 if let Some(val) = other.strip_prefix("--mlir=") {
@@ -339,6 +347,7 @@ fn compile_mlir_to_json(
     mlir_text: &str,
     hmac_key: Option<&[u8]>,
     max_ulp_override: Option<u64>,
+    enable_egraph: bool,
 ) -> Result<JsonValue, String> {
     let source_module = parse_mlir(mlir_text).map_err(|e| format!("MLIR parse error: {e}"))?;
     verify_module(&source_module).map_err(|e| format!("IR verification error: {e}"))?;
@@ -350,9 +359,15 @@ fn compile_mlir_to_json(
 
     let shardy_pass = ShardyPropagationAndCollectivePass::new();
     let alg_pass = Ieee754SafeAlgebraicSimplifyPass::new();
+    let egraph_pass = EGraphOptimizerPass::new();
     let cse_pass = CommonSubexpressionEliminationPass::new();
     let dce_pass = DeadCodeEliminationPass::new();
-    let passes: [&dyn CompilerPass; 4] = [&shardy_pass, &alg_pass, &cse_pass, &dce_pass];
+    let mut passes: Vec<&dyn CompilerPass> = vec![&shardy_pass, &alg_pass];
+    if enable_egraph {
+        passes.push(&egraph_pass);
+    }
+    passes.push(&cse_pass);
+    passes.push(&dce_pass);
 
     let mut current = source_module;
     let mut pass_records = Vec::with_capacity(passes.len());
@@ -457,7 +472,7 @@ fn main() -> ExitCode {
 
     if cfg.show_help {
         println!(
-            "xlaxiom-compile --mlir <path-or-minus> [--hmac-key-stdin] \
+            "xlaxiom-compile --mlir <path-or-minus> [--egraph | --no-egraph] [--hmac-key-stdin] \
              [--allow-insecure-hmac-key-arg --hmac-key-hex <hex>] [--max-ulp <u64>]"
         );
         return ExitCode::SUCCESS;
@@ -482,6 +497,7 @@ fn main() -> ExitCode {
         &mlir_text,
         hmac_key.as_ref().map(ZeroizingKey::as_slice),
         cfg.max_ulp,
+        cfg.enable_egraph,
     );
     drop(hmac_key);
 
@@ -669,7 +685,7 @@ module @shardy_dot {
 
     #[test]
     fn compile_mlir_to_json_roundtrips_receipt_and_reduces_cost_on_cse_dce_graph() {
-        let json_val = compile_mlir_to_json(REDUNDANT_MLIR, None, None).unwrap();
+        let json_val = compile_mlir_to_json(REDUNDANT_MLIR, None, None, true).unwrap();
         let canonical = json_val.to_canonical_json();
         let parsed = parse_canonical_json(&canonical).unwrap();
         let JsonValue::Object(map) = parsed else {
@@ -682,7 +698,7 @@ module @shardy_dot {
 
         let receipt = CompilationReceipt::from_json_value(map["receipt"].clone()).unwrap();
         assert_eq!(receipt.verify(), Ok(()));
-        assert_eq!(receipt.pass_count, 4);
+        assert_eq!(receipt.pass_count, 5);
         assert_eq!(receipt.precision_contract.max_ulp, 0);
 
         let JsonValue::Object(cost_before) = &map["cost_before"] else {
@@ -695,12 +711,22 @@ module @shardy_dot {
         assert!(get_u64(cost_after, "total_flops") < get_u64(cost_before, "total_flops"));
         assert!(get_u64(cost_after, "peak_live_bytes") <= get_u64(cost_before, "peak_live_bytes"));
         assert_eq!(get_u64(cost_after, "op_count"), 2);
+
+        // --no-egraph runs the 4-pass pipeline without EGraphOptimizerPass.
+        let no_eg = compile_mlir_to_json(REDUNDANT_MLIR, None, None, false).unwrap();
+        let JsonValue::Object(no_eg_map) = no_eg else {
+            panic!("expected top-level JSON object");
+        };
+        let no_eg_receipt =
+            CompilationReceipt::from_json_value(no_eg_map["receipt"].clone()).unwrap();
+        assert_eq!(no_eg_receipt.pass_count, 4);
     }
 
     #[test]
     fn shardy_collectives_default_to_8_ulp_and_authenticate_with_hmac() {
         let hmac_key = b"xlaxiom-compile-test-key";
-        let json_val = compile_mlir_to_json(SHARDY_COLLECTIVE_MLIR, Some(hmac_key), None).unwrap();
+        let json_val =
+            compile_mlir_to_json(SHARDY_COLLECTIVE_MLIR, Some(hmac_key), None, true).unwrap();
         let JsonValue::Object(map) = json_val else {
             panic!("expected top-level object");
         };

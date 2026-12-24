@@ -20,6 +20,8 @@
 extern crate alloc;
 
 pub mod abi;
+#[cfg(feature = "std")]
+pub mod compile;
 pub mod entrypoints;
 #[cfg(feature = "std")]
 mod plan;
@@ -34,6 +36,10 @@ pub use abi::{
     PJRT_LoadedExecutable, PJRT_LoadedExecutable_Execute_Args, PJRT_Platform_Kind,
     PJRT_Program_Compile_Args, PjrtCapabilityQueryFn, PJRT_API_MAJOR, PJRT_API_MINOR,
     PJRT_CAPABILITY_QUERY_ABI_VERSION, PJRT_MAX_RANK,
+};
+#[cfg(feature = "std")]
+pub use compile::{
+    compile_mlir_to_json, cost_report_to_json, mesh_commitment, COMPILE_SCHEMA_VERSION,
 };
 pub use entrypoints::{
     xlaxiom_pjrt_api_version, xlaxiom_pjrt_buffer_destroy, xlaxiom_pjrt_buffer_from_host,

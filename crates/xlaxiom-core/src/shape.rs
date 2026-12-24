@@ -12,7 +12,7 @@ use crate::error::CoreError;
 /// Validated tensor shape whose dimensions are all strictly positive (`>= 1`).
 ///
 /// An empty dimension vector (`[]`) represents a 0-D scalar tensor containing 1 element.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Shape(Vec<usize>);
 
 impl Shape {

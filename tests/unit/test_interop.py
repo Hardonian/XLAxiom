@@ -95,7 +95,7 @@ def test_rust_xlaxiom_compile_reduces_cse_dce_cost_and_verifies_receipt() -> Non
         require_hmac=True,
     )
     assert verified == artifact.receipt
-    assert verified.pass_count == 4
+    assert verified.pass_count == 5
 
 
 def test_rust_interop_handles_matmul_reduce_keepdims_broadcast_and_multi_output() -> None:

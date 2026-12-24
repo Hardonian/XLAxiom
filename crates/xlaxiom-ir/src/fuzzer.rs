@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use xlaxiom_core::{DType, Shape, SplitMix64};
 
+use crate::egraph::EGraphOptimizerPass;
 use crate::error::IrError;
 use crate::interp::{
     compare_outputs, compare_outputs_with_tolerance, eval_reference, eval_spmd, TensorValue,
@@ -92,9 +93,11 @@ pub fn run_differential_fuzz(config: &FuzzConfig) -> Result<FuzzReport, IrError>
 
     let shardy_pass = ShardyPropagationAndCollectivePass::new();
     let alg_pass = Ieee754SafeAlgebraicSimplifyPass::new();
+    let egraph_pass = EGraphOptimizerPass::new();
     let cse_pass = CommonSubexpressionEliminationPass::new();
     let dce_pass = DeadCodeEliminationPass::new();
-    let pipeline: [&dyn CompilerPass; 4] = [&shardy_pass, &alg_pass, &cse_pass, &dce_pass];
+    let pipeline: [&dyn CompilerPass; 5] =
+        [&shardy_pass, &alg_pass, &egraph_pass, &cse_pass, &dce_pass];
 
     for iter in 0..config.iterations {
         let iter_seed = rng.next_u64();

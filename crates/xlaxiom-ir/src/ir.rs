@@ -20,7 +20,7 @@ impl fmt::Display for ValueId {
 }
 
 /// Static ranked tensor type combining a positive-dimension [`Shape`] and [`DType`].
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TensorType {
     /// Validated tensor shape (`[]` for 0-D scalar).
     pub shape: Shape,
@@ -225,7 +225,7 @@ impl DimSharding {
 }
 
 /// OpenXLA Shardy tensor sharding attribute (`#sdy.sharding<...>`).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TensorSharding {
     /// Name of the referenced [`SdyMesh`].
     pub mesh_name: String,
@@ -345,7 +345,7 @@ impl TensorSharding {
 }
 
 /// Bit-exact constant tensor storage in row-major order.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum LiteralData {
     /// IEEE-754 binary16 raw bits (`u16`).
     F16(Vec<u16>),
