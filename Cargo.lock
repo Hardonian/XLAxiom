@@ -4,7 +4,7 @@ version = 3
 
 [[package]]
 name = "xlaxiom-bench"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "xlaxiom-core",
  "xlaxiom-ir",
@@ -14,7 +14,7 @@ dependencies = [
 
 [[package]]
 name = "xlaxiom-capi"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "xlaxiom-core",
  "xlaxiom-pjrt-abi",
@@ -22,18 +22,18 @@ dependencies = [
 
 [[package]]
 name = "xlaxiom-core"
-version = "3.3.0"
+version = "3.4.0"
 
 [[package]]
 name = "xlaxiom-ir"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "xlaxiom-core",
 ]
 
 [[package]]
 name = "xlaxiom-pjrt-abi"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "xlaxiom-core",
  "xlaxiom-ir",
@@ -42,7 +42,7 @@ dependencies = [
 
 [[package]]
 name = "xlaxiom-receipt"
-version = "3.3.0"
+version = "3.4.0"
 dependencies = [
  "xlaxiom-core",
 ]

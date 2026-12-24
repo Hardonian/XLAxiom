@@ -3,7 +3,7 @@ schema_version: "v1"
 solution:
   id: "xlaxiom-compiler-audit"
   name: "XLAxiom Numerical Compiler & TPU Verification Engine"
-  version: "2.2.0"
+  version: "3.4.0"
   publisher: "Hardonian"
   category: "AI_AND_MACHINE_LEARNING"
   tags:
@@ -20,7 +20,7 @@ solution:
     SLSA v1.0 provenance attestations signed by Google Cloud KMS.
   packaging:
     type: "CONTAINER"
-    image: "us-docker.pkg.dev/google-cloud-marketplace/xlaxiom/runner:2.2.0"
+    image: "us-docker.pkg.dev/google-cloud-marketplace/xlaxiom/runner:3.4.0"
   integrations:
     vertex_ai_workbench: true
     google_kubernetes_engine: true

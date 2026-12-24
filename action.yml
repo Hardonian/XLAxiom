@@ -61,7 +61,7 @@ runs:
       shell: bash
       run: |
         python -m pip install --upgrade pip
-        python -m pip install "xlaxiom>=3.0.0"
+        python -m pip install "xlaxiom>=3.4.0"
 
     - name: Run XLAxiom CI Gate
       id: gate

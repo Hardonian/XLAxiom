@@ -1,70 +1,18 @@
-name: Publish to PyPI and GitHub Releases
+# Consolidated into `.github/workflows/release.yml` to prevent duplicate PyPI uploads on `v*` tags.
+# Retained as a manual `workflow_dispatch` verification-only shim for backwards compatibility.
+name: Manual publish redirect (use release.yml)
 
 on:
-  push:
-    tags:
-      - "v*"
   workflow_dispatch:
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
-  build-and-publish:
+  notice:
     runs-on: ubuntu-latest
-    environment: pypi
-    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-
-      - name: Set up Python
-        run: uv python install 3.12
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-
-      - name: Sync dependencies
-        run: uv sync --frozen --extra dev
-
-      - name: Quality verification
+      - name: Point maintainers to consolidated release pipeline
         run: |
-          uv run ruff check .
-          uv run ruff format --check .
-          uv run mypy src
-          uv run pytest -q
-          cargo fmt --all -- --check
-          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-          cargo test --workspace --all-features --locked
-
-      - name: Build distributions
-        run: uv build
-
-      - name: Generate SLSA Build Attestation
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: "dist/*"
-
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          packages-dir: dist/
-          skip-existing: true
-
-      - name: Create GitHub Release
-        if: success()
-        uses: softprops/action-gh-release@v3
-        with:
-          files: |
-            dist/*
-            evidence/tpu/manifest.json
-            evidence/tpu-v4/manifest.json
-            evidence/tpu-v5p/manifest.json
-            evidence/tpu-v6e/manifest.json
-          generate_release_notes: true
-
+          echo "Release publishing and GitHub Release creation are consolidated in .github/workflows/release.yml."
+          echo "Push an annotated v* tag (or dispatch release.yml) to trigger the single deterministic release pipeline."

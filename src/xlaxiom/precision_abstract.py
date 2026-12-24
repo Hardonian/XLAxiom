@@ -587,13 +587,12 @@ def audit_workload_precision(
     for inp in workload.inputs:
         spec = input_bounds.get(inp.name) if input_bounds is not None else None
         if isinstance(spec, ScalarInterval):
-            env[inp.name] = spec
+            raw_in = spec
         elif spec is not None:
-            env[inp.name] = ScalarInterval.finite(float(spec[0]), float(spec[1]))
+            raw_in = ScalarInterval.finite(float(spec[0]), float(spec[1]))
         else:
-            env[inp.name] = ScalarInterval.finite(
-                float(default_bounds[0]), float(default_bounds[1])
-            )
+            raw_in = ScalarInterval.finite(float(default_bounds[0]), float(default_bounds[1]))
+        env[inp.name] = _join_iv(raw_in, _widen_for_dtype(raw_in, np_dtypes[inp.name].name))
 
     hazards: list[PrecisionHazard] = []
 

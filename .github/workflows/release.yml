@@ -1,4 +1,4 @@
-name: Release verification
+name: Release verification and publish
 
 on:
   push:
@@ -11,10 +11,55 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  package:
+  rust-boundary-safety:
+    name: Rust boundary safety (no_std, panic=abort, Miri)
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+      - name: Install stable Rust (wasm32 bare-metal targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install nightly Rust + Miri
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+      - name: Verify bare-metal #![no_std] targets
+        run: |
+          cargo check --locked -p xlaxiom-core --no-default-features --target wasm32-unknown-unknown
+          cargo check --locked -p xlaxiom-receipt --no-default-features --target wasm32-unknown-unknown
+          cargo check --locked -p xlaxiom-pjrt-abi --no-default-features --target wasm32-unknown-unknown
+      - name: Verify xlaxiom-receipt::merkle_verify compiles panic-free (-C panic=abort)
+        shell: bash
+        run: |
+          cargo rustc --locked -p xlaxiom-receipt --no-default-features --lib -- -C opt-level=2 -C panic=abort -C debuginfo=0 --emit=asm
+          asm_file="$(find target/debug -name 'xlaxiom_receipt*.s' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          test -n "${asm_file}"
+          if grep -Eq "core::panicking|rust_begin_unwind|_ZN4core9panicking|slice_index_fail|\bud2\b" "${asm_file}"; then
+            echo "ERROR: panic/unwind/trap symbol found in no_std xlaxiom-receipt::merkle_verify assembly (${asm_file})" >&2
+            exit 1
+          fi
+      - name: Run Miri UB checks across no_std cores, PJRT C-ABI, and xlaxiom-capi
+        run: |
+          cargo +nightly miri test --locked -p xlaxiom-core --no-default-features
+          cargo +nightly miri test --locked -p xlaxiom-receipt --no-default-features
+          cargo +nightly miri test --locked -p xlaxiom-pjrt-abi
+          cargo +nightly miri test --locked -p xlaxiom-pjrt-abi --no-default-features
+          cargo +nightly miri test --locked -p xlaxiom-capi
+
+  package:
+    name: Build, verify, bind, and attest release artifacts
+    needs: rust-boundary-safety
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       attestations: write
       contents: read
@@ -28,24 +73,32 @@ jobs:
       - name: Verify lockfile
         run: uv lock --check
       - run: uv sync --python 3.12 --extra dev --frozen
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run mypy src
+      - name: Python static checks
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run mypy src
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
           targets: wasm32-unknown-unknown
-      - name: Verify Rust workspace
+      - name: Verify Rust workspace and build release binaries
         shell: bash
         run: |
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
           cargo test --workspace --all-features --locked
-      - name: Prepare verification diagnostics
+          cargo test --doc --workspace --all-features --locked
+          cargo build --release --locked --bin xlaxiom-compile -p xlaxiom-capi
+      - name: Prepare verification diagnostics and release artifact staging
         shell: bash
-        run: mkdir -p "${RUNNER_TEMP}/xlaxiom-release-diagnostics"
-      - name: Run tests
+        run: |
+          mkdir -p "${RUNNER_TEMP}/xlaxiom-release-diagnostics"
+          mkdir -p release-artifacts/bin release-artifacts/manifests
+          cp target/release/xlaxiom-compile release-artifacts/bin/xlaxiom-compile-linux-x86_64
+          cp target/release/libxlaxiom_capi.so release-artifacts/bin/libxlaxiom_capi-linux-x86_64.so
+      - name: Run Python test suite
         shell: bash
         run: uv run pytest --junitxml="${RUNNER_TEMP}/xlaxiom-release-diagnostics/pytest.xml"
       - name: Capture CPU diagnostics
@@ -57,8 +110,9 @@ jobs:
       - name: Set reproducible build timestamp
         shell: bash
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "${GITHUB_ENV}"
-      - run: uv build
-      - name: Verify reproducible distributions
+      - name: Build reproducible wheel and sdist
+        run: uv build
+      - name: Verify reproducible distributions byte-for-byte
         shell: bash
         run: |
           repeat_dir="${RUNNER_TEMP}/xlaxiom-dist-repeat"
@@ -77,11 +131,51 @@ jobs:
           fi
           uv run python scripts/verify_distribution.py --dist-dir dist "${tag_arguments[@]}"
       - run: uvx twine check dist/*
-      - name: Generate signed build provenance
+      - name: Emit and verify xlaxiom.artifact-binding.v1 manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit_sha="$(git rev-parse HEAD)"
+          toolchain_ver="$(rustc --version)"
+          cat <<'MLIR' > "${RUNNER_TEMP}/release_binding_probe.mlir"
+          module @xlaxiom {
+            func.func @main(%arg0: tensor<4x4xf32>, %arg1: tensor<4x4xf32>) -> tensor<4x4xf32> {
+              %v0 = stablehlo.add %arg0, %arg1 : tensor<4x4xf32>
+              return %v0 : tensor<4x4xf32>
+            }
+          }
+          MLIR
+          ./target/release/xlaxiom-compile --mlir "${RUNNER_TEMP}/release_binding_probe.mlir" > "${RUNNER_TEMP}/release_compile_report.json"
+
+          for artifact in dist/* release-artifacts/bin/*; do
+            base="$(basename "${artifact}")"
+            manifest="release-artifacts/manifests/${base}.binding.json"
+            uv run xlaxiom receipt bind \
+              --artifact "${artifact}" \
+              --artifact-name "${base}" \
+              --receipt "${RUNNER_TEMP}/release_compile_report.json" \
+              --toolchain-version "${toolchain_ver}" \
+              --git-commit-sha "${commit_sha}" \
+              --param "profile=release" \
+              --param "source_date_epoch=${SOURCE_DATE_EPOCH}" \
+              --output "${manifest}"
+            uv run xlaxiom receipt verify-binding \
+              --binding "${manifest}" \
+              --artifact "${artifact}" \
+              --receipt "${RUNNER_TEMP}/release_compile_report.json" \
+              --toolchain-version "${toolchain_ver}" \
+              --git-commit-sha "${commit_sha}" \
+              --param "profile=release" \
+              --param "source_date_epoch=${SOURCE_DATE_EPOCH}"
+          done
+      - name: Generate signed Sigstore build provenance
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/*
-      - name: Smoke-test installed wheel
+          subject-path: |
+            dist/*
+            release-artifacts/bin/*
+            release-artifacts/manifests/*
+      - name: Smoke-test installed wheel across Python 3.11-3.13
         shell: bash
         run: |
           for python_version in 3.11 3.12 3.13; do
@@ -115,8 +209,15 @@ jobs:
           test -f report/report.html
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: xlaxiom-${{ github.event.release.tag_name || github.ref_name }}
+          name: xlaxiom-dist-${{ github.event.release.tag_name || github.ref_name }}
           path: dist/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xlaxiom-release-extras-${{ github.event.release.tag_name || github.ref_name }}
+          path: |
+            release-artifacts/bin/*
+            release-artifacts/manifests/*
           if-no-files-found: error
       - name: Upload release diagnostics
         if: always()
@@ -126,7 +227,8 @@ jobs:
           path: ${{ runner.temp }}/xlaxiom-release-diagnostics
           if-no-files-found: warn
 
-  publish:
+  publish-pypi:
+    name: Publish to PyPI (OIDC Trusted Publishing)
     if: (github.event_name == 'release' && github.event.action == 'published') || startsWith(github.ref, 'refs/tags/v')
     needs: package
     runs-on: ubuntu-latest
@@ -139,6 +241,40 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: xlaxiom-${{ github.event.release.tag_name || github.ref_name }}
+          name: xlaxiom-dist-${{ github.event.release.tag_name || github.ref_name }}
           path: dist
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist/
+          skip-existing: true
+
+  github-release:
+    name: Attach release artifacts & TPU evidence to GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [package, publish-pypi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: xlaxiom-dist-${{ github.ref_name }}
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: xlaxiom-release-extras-${{ github.ref_name }}
+          path: release-artifacts
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/*
+            release-artifacts/bin/*
+            release-artifacts/manifests/*
+            evidence/tpu/manifest.json
+            evidence/tpu-v4/manifest.json
+            evidence/tpu-v5p/manifest.json
+            evidence/tpu-v6e/manifest.json
+          generate_release_notes: true

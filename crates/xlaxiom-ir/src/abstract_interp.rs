@@ -955,10 +955,11 @@ pub fn analyze_module_precision(
     let mut hazards = Vec::new();
 
     for arg in &module.inputs {
-        let iv = input_intervals
+        let raw_in = input_intervals
             .get(&arg.id)
             .copied()
             .unwrap_or_else(|| ScalarInterval::finite(-1.0, 1.0));
+        let iv = raw_in.join(raw_in.widen_for_dtype(arg.ty.dtype));
         env.insert(arg.id, iv);
         shardings.insert(arg.id, arg.sharding.as_ref());
     }

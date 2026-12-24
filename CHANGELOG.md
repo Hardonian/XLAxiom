@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+## 3.4.0 - 2026-12-24
+
+### Added
+
+- **Phase 7 — Deterministic E-Graph Equality Saturation & Shardy ICI Minimizer (`crates/xlaxiom-ir/src/egraph.rs`)**:
+  - Zero-dependency, `#![forbid(unsafe_code)]`, `BTreeMap`/`BTreeSet`-backed E-Graph with lowest-ID union-find and congruence closure.
+  - IEEE-754-sound algebraic identities (`x + -0.0 == x`, `x - +0.0 == x`, `x * 1.0 == x`, `x / 1.0 == x`, `-(-x) == x`, `abs(abs(x)) == abs(x)`, `abs(-x) == abs(x)`, commutativity, identity movement folding) preserving `-0.0`, `NaN`, and subnormals at `0 ULP`.
+  - OpenXLA Shardy `sdy.reshard` multi-hop coalescing, identity reshard elimination, layout-preserving `Transpose`/elementwise commutation, and binary reshard factoring with FLOP + ICI-byte cost-guided extraction (`EGraphOptimizerPass`, enabled by default via `--egraph` / `--no-egraph` in `xlaxiom-compile`).
+- **Phase 8 — In-Process Native `cdylib` C-ABI & Zero-Copy Python `ctypes` Bridge (`crates/xlaxiom-capi`, `src/xlaxiom/pjrt_bridge.py`)**:
+  - New `xlaxiom-capi` (`cdylib`/`rlib`, `#![deny(unsafe_op_in_unsafe_fn)]`, full `// SAFETY:` proofs) exporting `xlaxiom_capi_version`, `xlaxiom_capi_get_pjrt_api`, `xlaxiom_capi_max_ulp_f32`, `xlaxiom_capi_compile_mlir`, and `xlaxiom_capi_sram_execute_unary_f32` behind an unwind firewall.
+  - `xlaxiom.pjrt_bridge` with process-scoped temp-copy DLL loading on Windows (avoiding Cargo file locks) and automatic pure-NumPy/subprocess fallback, wired into `xlaxiom.interop` (`prefer_in_process`, `fast_max_ulp_f32`, `fast_sram_unary_f32`).
+  - Miri UB cleanliness verified across `xlaxiom-core`, `xlaxiom-receipt`, `xlaxiom-pjrt-abi`, and `xlaxiom-capi`, plus bit-exact ULP parity across `+/-0.0`, subnormals, `+/-inf`, and quiet/signaling `NaN`s.
+- **Phase 9 — Sound FP8 (`E4M3`/`E5M2`) & Subnormal Abstract Interpreter (`crates/xlaxiom-ir/src/abstract_interp.rs`, `src/xlaxiom/precision_abstract.py`)**:
+  - Outward-rounded scalar interval abstract interpreter reporting typed overflow, subnormal latency-trap flush, NaN propagation, and division-by-zero hazards for FP8 E4M3 (`max = 448.0`, `min_normal = 2^-6`), FP8 E5M2 (`max = 57344.0`, `min_normal = 2^-14`), and FP16 (`max = 65504.0`, `min_normal = 2^-14`) with `0` false negatives across 1,200+ randomized evaluations in both Rust and Python.
+  - Exposed `precision_hazards` in `xlaxiom-compile` JSON output and added the `xlaxiom precision-audit` CLI command.
+- **Cryptographic Artifact Binding CLI & JSON Schema (`xlaxiom receipt bind`, `xlaxiom receipt verify-binding`, `docs/schemas/artifact-binding-v1.schema.json`)**:
+  - End-to-end CLI support for emitting and fail-closed verifying canonical `xlaxiom.artifact-binding.v1` manifests binding built artifacts, `CompilationReceipt`s, `rustc` toolchain versions, git commit SHAs, canonicalized parameters, HMAC-SHA256, and optional detached OpenSSL Ed25519 signatures.
+- **Consolidated Deterministic Release Pipeline (`.github/workflows/release.yml`)**:
+  - Reconciled `release.yml` and `publish.yml` so `v*` tags trigger a single deterministic release workflow running `rust-boundary-safety` (`no_std`, `-C panic=abort` zero-panic-branch audit, Miri), reproducible wheel/sdist builds (`SOURCE_DATE_EPOCH`), release `xlaxiom-compile`/`xlaxiom-capi` binaries, `xlaxiom.artifact-binding.v1` manifests, Sigstore `actions/attest` provenance, OIDC PyPI Trusted Publishing, and GitHub Release asset attachment.
+
 ## 3.3.0 - 2026-12-08
 
 ### Added

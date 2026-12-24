@@ -2,11 +2,14 @@
 
 ## Release state
 
-Version 2.1.0 was published on 2026-10-20 UTC after the annotated `v2.1.0` tag passed
-the `Release verification` workflow, its GitHub Release was published, and the protected
-Trusted Publishing job uploaded the wheel and source distribution to PyPI. Citation
-metadata is versioned with each release candidate so the tagged source, distributions,
-and citation agree.
+Version 3.4.0 targets a consolidated, single-workflow release pipeline (`.github/workflows/release.yml`)
+that runs full Rust + Python + `rust-boundary-safety` (`no_std`, `-C panic=abort`, Miri) gates,
+builds byte-for-byte reproducible Python distributions (`SOURCE_DATE_EPOCH`) alongside release
+`xlaxiom-compile` and `xlaxiom-capi` binaries, emits and verifies `xlaxiom.artifact-binding.v1`
+manifests, attaches Sigstore `actions/attest` provenance, publishes to PyPI via OIDC Trusted
+Publishing, and attaches distributions, native binaries, manifests, and TPU evidence to the GitHub
+Release. Citation metadata is versioned with each release so tagged source, distributions, and
+citation agree.
 
 ## Release criteria
 
@@ -45,7 +48,7 @@ the package version:
 ```console
 uv build --out-dir .release-dist
 uv run twine check .release-dist/*
-uv run python scripts/verify_distribution.py --dist-dir .release-dist --tag v2.1.0
+uv run python scripts/verify_distribution.py --dist-dir .release-dist --tag v3.4.0
 ```
 
 Published artifacts can be checked against the repository's signed provenance with
@@ -76,10 +79,10 @@ v1 JSON-schema documents are in [`schemas/`](schemas/).
 
 The package version has a single source of truth: `src/xlaxiom/_version.py` (read dynamically by Hatchling). Tags, PyPI releases, and CHANGELOG headings follow it. Historical commits titled `v0.2.0` (`1951ae9`, `07a2c98`) referred to an internal compiler-cache sub-feature, not the package version.
 
-## Hybrid Rust/Python Release Gates (v3.3.0+)
+## Hybrid Rust/Python Release Gates (v3.4.0+)
 
 Before tagging a release:
-1. Run `./scripts/verify_falsifiers.sh` (all 8 gates green, zero warnings, Miri clean, zero secrets).
-2. Run `cargo test --doc --workspace --all-features --locked`.
-3. Ensure `Cargo.toml` (`[workspace.package]`), `Cargo.lock`, `src/xlaxiom/_version.py`, `uv.lock`, `CITATION.cff`, and `CHANGELOG.md` agree on the release version.
-4. Build and validate with `uv build --out-dir .release-dist`, `uv run twine check .release-dist/*`, and `uv run python scripts/verify_distribution.py --dist-dir .release-dist --tag v<version>`.
+1. Run `./scripts/verify_falsifiers.sh` (all 8 gates green, zero warnings, `-C panic=abort` zero-panic-branch audit on `xlaxiom-receipt::merkle_verify`, Miri clean across `xlaxiom-core`, `xlaxiom-receipt`, `xlaxiom-pjrt-abi`, and `xlaxiom-capi`, zero secrets).
+2. Run `cargo test --doc --workspace --all-features --locked` and `cargo run --release --locked --bin xlaxiom-diff-fuzz -- --iterations 12000`.
+3. Ensure `Cargo.toml` (`[workspace.package]`), `Cargo.lock`, `src/xlaxiom/_version.py`, `uv.lock`, `CITATION.cff`, `CHANGELOG.md`, `marketplace/*`, and `action.yml` agree on `3.4.0`.
+4. Build and validate with `uv build --out-dir .release-dist`, `uv run twine check .release-dist/*`, and `uv run python scripts/verify_distribution.py --dist-dir .release-dist --tag v3.4.0`.

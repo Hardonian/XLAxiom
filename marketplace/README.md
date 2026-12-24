@@ -16,8 +16,8 @@ This directory contains solution packaging and marketplace manifests for publish
      ```
    - Publish to the certified marketplace container registry:
      ```bash
-     docker tag xlaxiom/runner:2.2.0 us-docker.pkg.dev/google-cloud-marketplace/xlaxiom/runner:2.2.0
-     docker push us-docker.pkg.dev/google-cloud-marketplace/xlaxiom/runner:2.2.0
+     docker tag xlaxiom/runner:3.4.0 us-docker.pkg.dev/google-cloud-marketplace/xlaxiom/runner:3.4.0
+     docker push us-docker.pkg.dev/google-cloud-marketplace/xlaxiom/runner:3.4.0
      ```
 3. **Marketplace Listing Review**:
    - Upload `solution_definition.yaml` in Marketplace Producer Portal and submit for Google technical and security review.

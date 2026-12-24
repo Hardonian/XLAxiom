@@ -180,3 +180,15 @@ Key completion artifacts:
 | **130** | **Fail-Closed 8-Gate Falsifier & Security CI** | `scripts/verify_falsifiers.sh` & `.github/workflows/` | **Implemented** | Unified fmt, clippy `-D warnings`, Miri/cross-target checks, pytest, static zero-stub/`// SAFETY:` audit, and `pre_push_secret_scan.py`. |
 | **131** | **Container & Supply-Chain Hardening** | `Dockerfile` & `SECURITY.md` | **Implemented** | Multi-stage non-root container build, `cloudbuild.yaml`, `.pre-commit-hooks.yaml`, and vulnerability disclosure policy. |
 
+---
+
+## v3.4.0 E-Graph Optimizer, Native C-ABI Bridge, FP8 Abstract Interpreter & Cryptographic Binding
+
+| Priority | Capability | Component | Status | Description |
+|---|---|---|---|---|
+| **132** | **Phase 7: Deterministic E-Graph & Shardy ICI Minimizer** | `crates/xlaxiom-ir/src/egraph.rs` | **Implemented** | `#![forbid(unsafe_code)]`, zero-dep `BTreeMap`/`BTreeSet` equality saturation with IEEE-754-sound identities, Shardy `sdy.reshard` coalescing, cost-guided `EGraphOptimizerPass`, and `--egraph` in `xlaxiom-compile`. |
+| **133** | **Phase 8: In-Process `cdylib` C-ABI & Python Bridge** | `crates/xlaxiom-capi` & `xlaxiom.pjrt_bridge` | **Implemented** | Panic-firewalled `cdylib`/`rlib` C-ABI with Miri UB verification, Windows temp-copy DLL loader, automatic fallback, and bit-exact ULP parity wired into `xlaxiom.interop`. |
+| **134** | **Phase 9: Sound FP8/Subnormal Abstract Interpreter** | `crates/xlaxiom-ir/src/abstract_interp.rs` & `xlaxiom.precision_abstract` | **Implemented** | Outward-rounded scalar interval analysis detecting FP8 E4M3/E5M2 & FP16 overflow, subnormal flush, NaN propagation, and div-by-zero with 0 false negatives, `precision_hazards` in `xlaxiom-compile`, and `xlaxiom precision-audit`. |
+| **135** | **Cryptographic Artifact Binding CLI & Schema** | `xlaxiom receipt bind/verify-binding` & `docs/schemas/artifact-binding-v1.schema.json` | **Implemented** | Canonical `xlaxiom.artifact-binding.v1` manifests with artifact SHA-256, `CompilationReceipt`, `rustc` version, git commit SHA, canonical parameters, HMAC-SHA256, and optional Ed25519 signing/verification. |
+| **136** | **Consolidated Deterministic Release Pipeline** | `.github/workflows/release.yml` | **Implemented** | Single `v*` release workflow combining `rust-boundary-safety`, reproducible wheel/sdist, release native binaries, artifact-binding manifests, Sigstore provenance, OIDC PyPI publishing, and GitHub Release upload. |
+

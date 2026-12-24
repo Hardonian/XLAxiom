@@ -1,7 +1,7 @@
 {
   "$schema": "https://cloud.google.com/vertex-ai/docs/workbench/user-managed/extension-schema.json",
   "name": "xlaxiom-workbench-extension",
-  "version": "2.2.0",
+  "version": "3.4.0",
   "displayName": "XLAxiom Compiler & TPU Diagnostics",
   "description": "Interactive compiler verification, pass isolation, and TPU roofline diagnostics directly within Vertex AI Workbench.",
   "publisher": "Hardonian",
