@@ -91,14 +91,26 @@ pub fn precision_audit_to_json(report: &PrecisionAuditReport) -> Result<JsonValu
     let mut hazards_arr = Vec::with_capacity(report.hazards.len());
     for h in &report.hazards {
         let mut iv_map = BTreeMap::new();
-        iv_map.insert("max".to_string(), JsonValue::String(format!("{}", h.interval.max)));
-        iv_map.insert("may_be_inf".to_string(), JsonValue::Bool(h.interval.may_be_inf));
-        iv_map.insert("may_be_nan".to_string(), JsonValue::Bool(h.interval.may_be_nan));
+        iv_map.insert(
+            "max".to_string(),
+            JsonValue::String(format!("{}", h.interval.max)),
+        );
+        iv_map.insert(
+            "may_be_inf".to_string(),
+            JsonValue::Bool(h.interval.may_be_inf),
+        );
+        iv_map.insert(
+            "may_be_nan".to_string(),
+            JsonValue::Bool(h.interval.may_be_nan),
+        );
         iv_map.insert(
             "may_flush_subnormal".to_string(),
             JsonValue::Bool(h.interval.may_flush_subnormal),
         );
-        iv_map.insert("min".to_string(), JsonValue::String(format!("{}", h.interval.min)));
+        iv_map.insert(
+            "min".to_string(),
+            JsonValue::String(format!("{}", h.interval.min)),
+        );
 
         let mut h_map = BTreeMap::new();
         h_map.insert(

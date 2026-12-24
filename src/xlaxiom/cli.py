@@ -68,11 +68,21 @@ from .hardware import (
 )
 from .hf import audit_checkpoint_parity
 from .interop import COMPILE_SCHEMA_VERSION, compile_workload_with_receipt
+from .precision_abstract import audit_workload_precision
 from .quantization import (
     audit_checkpoint_quantization,
     audit_quantization_risk,
 )
-from .receipts import ReceiptVerificationError, verify_receipt_json
+from .receipts import (
+    ArtifactBindingManifest,
+    CompilationReceipt,
+    ReceiptVerificationError,
+    parse_canonical_json,
+    parse_json_strict,
+    to_canonical_json,
+    verify_artifact_binding_json,
+    verify_receipt_json,
+)
 from .safetensors_io import read_checkpoint
 from .ui import generate_checkpoint_html, generate_visualizer_html
 
@@ -312,6 +322,23 @@ def command_quant_audit(args: argparse.Namespace) -> int:
             else:
                 save_json(out_path, asdict(report))
         return 0 if report.risk_level != "CRITICAL" else 1
+
+
+def command_precision_audit(args: argparse.Namespace) -> int:
+    artifact = _load(args.case)
+    formats = ("fp8_e4m3", "fp8_e5m2", "fp16") if args.format == "all" else (args.format,)
+    report = audit_workload_precision(
+        artifact.workload,
+        default_bounds=(float(args.input_min), float(args.input_max)),
+        formats=formats,
+    )
+    payload = report.to_dict()
+    if getattr(args, "output", None):
+        save_json(args.output, payload)
+    _emit(payload)
+    if getattr(args, "fail_on_critical", False) and report.critical_hazards > 0:
+        return 1
+    return 0
 
 
 def command_lint_checkpoint(args: argparse.Namespace) -> int:
@@ -1840,6 +1867,192 @@ def command_receipt_verify(args: argparse.Namespace) -> int:
             "merkle_root": receipt.merkle_root,
             "source_ir_sha256": receipt.source_ir_sha256,
             "target_ir_sha256": receipt.target_ir_sha256,
+        }
+    )
+    return 0
+
+
+def _parse_kv_params(items: list[str] | None) -> dict[str, str]:
+    params: dict[str, str] = {}
+    for raw in items or []:
+        if "=" not in raw:
+            raise ValueError(f"parameter {raw!r} must be formatted as KEY=VALUE")
+        key, value = raw.split("=", 1)
+        if not key:
+            raise ValueError(f"parameter {raw!r} must have a non-empty key")
+        params[key] = value
+    return params
+
+
+def _detect_rustc_version() -> str:
+    proc = subprocess.run(["rustc", "--version"], capture_output=True, text=True, check=False)
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise RuntimeError(
+            "unable to auto-detect rustc version; pass --toolchain-version explicitly"
+        )
+    return proc.stdout.strip()
+
+
+def _detect_git_commit_sha() -> str:
+    proc = subprocess.run(
+        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False
+    )
+    sha = proc.stdout.strip().lower()
+    if proc.returncode != 0 or len(sha) not in (40, 64):
+        raise RuntimeError(
+            "unable to auto-detect git commit SHA; pass --git-commit-sha explicitly"
+        )
+    return sha
+
+
+def _load_receipt_from_file(path: Path, *, strict_canonical: bool) -> CompilationReceipt:
+    raw = path.read_bytes()
+    parsed = parse_canonical_json(raw) if strict_canonical else parse_json_strict(raw)
+    if isinstance(parsed, dict) and "receipt" in parsed and "schema_version" in parsed:
+        nested = parsed["receipt"]
+        receipt = verify_receipt_json(to_canonical_json(nested), strict_canonical=True)
+        return receipt
+    return verify_receipt_json(raw, strict_canonical=strict_canonical)
+
+
+def command_receipt_bind(args: argparse.Namespace) -> int:
+    import hashlib  # noqa: PLC0415
+
+    try:
+        hmac_key = _parse_hmac_key_hex(args.hmac_key_hex)
+    except ValueError as exc:
+        _emit({"status": "rejected", "error_code": "invalid_hmac_key_hex", "error": str(exc)})
+        return 2
+
+    try:
+        params = _parse_kv_params(args.param)
+    except ValueError as exc:
+        _emit({"status": "rejected", "error_code": "invalid_parameter", "error": str(exc)})
+        return 2
+
+    artifact_path = Path(args.artifact)
+    receipt_path = Path(args.receipt)
+    try:
+        artifact_sha256 = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+    except OSError as exc:
+        _emit({"status": "rejected", "error_code": "io_error", "error": str(exc)})
+        return 2
+
+    try:
+        receipt = _load_receipt_from_file(
+            receipt_path, strict_canonical=not args.non_strict_receipt
+        )
+    except (OSError, ReceiptVerificationError) as exc:
+        code = exc.code if isinstance(exc, ReceiptVerificationError) else "io_error"
+        _emit({"status": "rejected", "error_code": code, "error": str(exc)})
+        return 2
+
+    try:
+        toolchain_version = args.toolchain_version or _detect_rustc_version()
+        git_commit_sha = (args.git_commit_sha or _detect_git_commit_sha()).lower()
+        manifest = ArtifactBindingManifest.build(
+            artifact_name=args.artifact_name or artifact_path.name,
+            artifact_sha256=artifact_sha256,
+            receipt=receipt,
+            toolchain_version=toolchain_version,
+            git_commit_sha=git_commit_sha,
+            parameters=params,
+            hmac_key=hmac_key,
+        )
+        if args.ed25519_private_key:
+            manifest = manifest.sign_ed25519(args.ed25519_private_key)
+    except (RuntimeError, ReceiptVerificationError) as exc:
+        code = exc.code if isinstance(exc, ReceiptVerificationError) else "binding_metadata_error"
+        _emit({"status": "rejected", "error_code": code, "error": str(exc)})
+        return 2
+
+    canonical = manifest.to_canonical_json()
+    if args.output:
+        out_path = Path(args.output)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(canonical, encoding="utf-8")
+
+    _emit(
+        {
+            "status": "bound",
+            "schema_version": manifest.schema_version,
+            "artifact_name": manifest.artifact_name,
+            "artifact_sha256": manifest.artifact_sha256,
+            "receipt_sha256": manifest.receipt_sha256,
+            "merkle_root": manifest.merkle_root,
+            "toolchain_version": manifest.toolchain_version,
+            "git_commit_sha": manifest.git_commit_sha,
+            "binding_sha256": manifest.binding_sha256,
+            "has_hmac": manifest.hmac_sha256_tag is not None,
+            "has_ed25519": manifest.ed25519_signature_hex is not None,
+            "output": str(args.output) if args.output else None,
+        }
+    )
+    return 0
+
+
+def command_receipt_verify_binding(args: argparse.Namespace) -> int:
+    try:
+        hmac_key = _parse_hmac_key_hex(args.hmac_key_hex)
+    except ValueError as exc:
+        _emit({"status": "rejected", "error_code": "invalid_hmac_key_hex", "error": str(exc)})
+        return 2
+
+    try:
+        expected_params = _parse_kv_params(args.param) if args.param is not None else None
+    except ValueError as exc:
+        _emit({"status": "rejected", "error_code": "invalid_parameter", "error": str(exc)})
+        return 2
+
+    try:
+        raw = Path(args.binding).read_bytes()
+    except OSError as exc:
+        _emit({"status": "rejected", "error_code": "io_error", "error": str(exc)})
+        return 2
+
+    expected_receipt: CompilationReceipt | None = None
+    if args.receipt is not None:
+        try:
+            expected_receipt = _load_receipt_from_file(
+                Path(args.receipt), strict_canonical=not args.non_strict
+            )
+        except (OSError, ReceiptVerificationError) as exc:
+            code = exc.code if isinstance(exc, ReceiptVerificationError) else "io_error"
+            _emit({"status": "rejected", "error_code": code, "error": str(exc)})
+            return 2
+
+    try:
+        manifest = verify_artifact_binding_json(
+            raw,
+            strict_canonical=not args.non_strict,
+            expected_artifact_path=args.artifact,
+            expected_receipt=expected_receipt,
+            expected_toolchain_version=args.toolchain_version,
+            expected_git_commit_sha=args.git_commit_sha,
+            expected_parameters=expected_params,
+            hmac_key=hmac_key,
+            require_hmac=(hmac_key is not None),
+            expected_ed25519_public_key_hex=args.ed25519_public_key_hex,
+            require_ed25519=bool(args.require_ed25519),
+        )
+    except (OSError, ReceiptVerificationError) as exc:
+        code = exc.code if isinstance(exc, ReceiptVerificationError) else "io_error"
+        _emit({"status": "rejected", "error_code": code, "error": str(exc)})
+        return 2
+
+    _emit(
+        {
+            "status": "verified",
+            "schema_version": manifest.schema_version,
+            "artifact_name": manifest.artifact_name,
+            "artifact_sha256": manifest.artifact_sha256,
+            "receipt_sha256": manifest.receipt_sha256,
+            "merkle_root": manifest.merkle_root,
+            "toolchain_version": manifest.toolchain_version,
+            "git_commit_sha": manifest.git_commit_sha,
+            "binding_sha256": manifest.binding_sha256,
+            "has_hmac": manifest.hmac_sha256_tag is not None,
+            "has_ed25519": manifest.ed25519_signature_hex is not None,
         }
     )
     return 0

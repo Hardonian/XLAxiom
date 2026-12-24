@@ -127,17 +127,37 @@ else
   echo "WARNING: x86_64-unknown-linux-gnu target not installed; skipping Linux target check."
 fi
 
+if [[ -f "crates/xlaxiom-receipt/Cargo.toml" ]]; then
+  echo "Checking -C panic=abort zero-panic-branch invariant on xlaxiom-receipt::merkle_verify..."
+  cargo rustc ${CARGO_LOCKED} -p xlaxiom-receipt --no-default-features --lib -- -C opt-level=2 -C panic=abort -C debuginfo=0 --emit=asm
+  ASM_FILE="$(uv run --no-sync python -c 'from pathlib import Path; files = sorted(Path("target/debug").rglob("xlaxiom_receipt*.s"), key=lambda p: p.stat().st_mtime, reverse=True); print(files[0].as_posix() if files else "")')"
+  if [[ -z "${ASM_FILE}" || ! -f "${ASM_FILE}" ]]; then
+    echo "ERROR: failed to locate emitted assembly for no_std xlaxiom-receipt" >&2
+    exit 1
+  fi
+  if grep -Eq "core::panicking|rust_begin_unwind|_ZN4core9panicking|slice_index_fail|\bud2\b" "${ASM_FILE}"; then
+    echo "ERROR: panic/unwind/trap symbol found in no_std xlaxiom-receipt::merkle_verify assembly (${ASM_FILE})" >&2
+    exit 1
+  fi
+fi
+
 if [[ -f "crates/xlaxiom-pjrt-abi/Cargo.toml" ]]; then
   if grep -Fq "nightly-x86_64-pc-windows-msvc" <<<"${TOOLCHAIN_LIST}" && rustup component list --installed --toolchain nightly-x86_64-pc-windows-msvc 2>/dev/null | grep -E "^miri" >/dev/null; then
     cargo +nightly-x86_64-pc-windows-msvc miri test ${CARGO_LOCKED} -p xlaxiom-core --no-default-features
     cargo +nightly-x86_64-pc-windows-msvc miri test ${CARGO_LOCKED} -p xlaxiom-receipt --no-default-features
     cargo +nightly-x86_64-pc-windows-msvc miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi
     cargo +nightly-x86_64-pc-windows-msvc miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi --no-default-features
+    if [[ -f "crates/xlaxiom-capi/Cargo.toml" ]]; then
+      cargo +nightly-x86_64-pc-windows-msvc miri test ${CARGO_LOCKED} -p xlaxiom-capi
+    fi
   elif grep -Eq "^nightly\b" <<<"${TOOLCHAIN_LIST}" && rustup component list --installed --toolchain nightly 2>/dev/null | grep -E "^miri" >/dev/null; then
     cargo +nightly miri test ${CARGO_LOCKED} -p xlaxiom-core --no-default-features
     cargo +nightly miri test ${CARGO_LOCKED} -p xlaxiom-receipt --no-default-features
     cargo +nightly miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi
     cargo +nightly miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi --no-default-features
+    if [[ -f "crates/xlaxiom-capi/Cargo.toml" ]]; then
+      cargo +nightly miri test ${CARGO_LOCKED} -p xlaxiom-capi
+    fi
   else
     echo "WARNING: nightly miri component not installed; skipping Miri UB check."
   fi
@@ -160,6 +180,9 @@ if [[ -f "crates/xlaxiom-bench/src/bin/xlaxiom-bench-gate.rs" ]]; then
 fi
 if [[ -f "crates/xlaxiom-pjrt-abi/src/bin/xlaxiom-compile.rs" ]]; then
   cargo build --release ${CARGO_LOCKED} --bin xlaxiom-compile
+fi
+if [[ -f "crates/xlaxiom-capi/Cargo.toml" ]]; then
+  cargo build --release ${CARGO_LOCKED} -p xlaxiom-capi
 fi
 
 echo "=== Gate 6: Python verification gates ==="

@@ -49,6 +49,20 @@ from .patch_testing import (
 from .patch_testing import (
     patch as patch_testing,
 )
+from .pjrt_bridge import (
+    CapiVersion,
+    PjrtCapiBridge,
+    load_capi_bridge,
+    max_ulp_f32,
+    sram_execute_unary_f32,
+)
+from .precision_abstract import (
+    PRECISION_AUDIT_SCHEMA_VERSION,
+    PrecisionAuditReport,
+    PrecisionHazard,
+    ScalarInterval,
+    audit_workload_precision,
+)
 from .quantization import (
     CheckpointQuantAuditReport,
     QuantizationAuditReport,
@@ -56,13 +70,16 @@ from .quantization import (
     audit_quantization_risk,
 )
 from .receipts import (
+    ARTIFACT_BINDING_SCHEMA_VERSION,
     RECEIPT_SCHEMA_VERSION,
+    ArtifactBindingManifest,
     CompilationReceipt,
     MerkleInclusionProof,
     PassRecord,
     PassWitness,
     PrecisionContract,
     ReceiptVerificationError,
+    verify_artifact_binding_json,
     verify_receipt_json,
 )
 from .safetensors_io import (
@@ -85,6 +102,8 @@ from .ulp import UlpStats, assert_ulp_close, max_ulp_error, ulp_distance, ulp_st
 
 __all__ = [
     "__version__",
+    "ARTIFACT_BINDING_SCHEMA_VERSION",
+    "ArtifactBindingManifest",
     "assert_close",
     "assert_ulp_close",
     "audit_checkpoint_parity",
@@ -94,9 +113,11 @@ __all__ = [
     "audit_quantization_risk",
     "audit_serving_parity",
     "audit_topk_parity",
+    "audit_workload_precision",
     "bisect_versions",
     "calibrate_tolerances",
     "CalibratedTolerances",
+    "CapiVersion",
     "capture",
     "check_golden",
     "check_parity",
@@ -131,8 +152,10 @@ __all__ = [
     "LayerParityReport",
     "lint_checkpoint",
     "lint_tensor",
+    "load_capi_bridge",
     "load_golden",
     "max_ulp_error",
+    "max_ulp_f32",
     "MerkleInclusionProof",
     "metamorphic",
     "ModuleCostReport",
@@ -143,15 +166,21 @@ __all__ = [
     "PassRecord",
     "PassWitness",
     "patch_testing",
+    "PjrtCapiBridge",
+    "PRECISION_AUDIT_SCHEMA_VERSION",
+    "PrecisionAuditReport",
     "PrecisionContract",
+    "PrecisionHazard",
     "QuantizationAuditReport",
     "read_checkpoint",
     "read_safetensors",
     "RECEIPT_SCHEMA_VERSION",
     "ReceiptVerificationError",
     "save_golden",
+    "ScalarInterval",
     "SCHEMA_VERSION",
     "ServingParityReport",
+    "sram_execute_unary_f32",
     "TensorHealthRecord",
     "test_invariants",
     "topk_from_logits",
@@ -161,6 +190,7 @@ __all__ = [
     "ulp_stats",
     "UlpStats",
     "UPDATE_ENV_VAR",
+    "verify_artifact_binding_json",
     "verify_receipt_json",
     "Workload",
     "write_safetensors",

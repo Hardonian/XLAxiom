@@ -475,7 +475,13 @@ fn abs_interval(x: ScalarInterval) -> ScalarInterval {
     } else {
         (f64::INFINITY, f64::NEG_INFINITY)
     };
-    ScalarInterval::finalize(lo, hi, x.may_be_nan, x.may_be_pos_inf || x.may_be_neg_inf, false)
+    ScalarInterval::finalize(
+        lo,
+        hi,
+        x.may_be_nan,
+        x.may_be_pos_inf || x.may_be_neg_inf,
+        false,
+    )
 }
 
 fn negate_interval(x: ScalarInterval) -> ScalarInterval {
@@ -495,7 +501,11 @@ fn sqrt_interval(x: ScalarInterval) -> ScalarInterval {
         }
         if x.max >= 0.0 {
             let a = x.min.max(0.0);
-            let lo = if a == 0.0 { 0.0 } else { f64_next_down(a.sqrt()) };
+            let lo = if a == 0.0 {
+                0.0
+            } else {
+                f64_next_down(a.sqrt())
+            };
             let hi = f64_next_up(x.max.sqrt());
             (lo, hi)
         } else {
@@ -512,7 +522,11 @@ fn exp_interval(x: ScalarInterval) -> ScalarInterval {
     let (mut lo, mut hi) = if x.has_finite() {
         let raw_lo = x.min.exp();
         let raw_hi = x.max.exp();
-        let lo = if raw_lo == 0.0 { 0.0 } else { f64_next_down(raw_lo) };
+        let lo = if raw_lo == 0.0 {
+            0.0
+        } else {
+            f64_next_down(raw_lo)
+        };
         let hi = if raw_hi.is_infinite() {
             pos_inf = true;
             f64::MAX
@@ -574,7 +588,10 @@ fn trig_unit_interval(x: ScalarInterval) -> ScalarInterval {
 
 fn tanh_interval(x: ScalarInterval) -> ScalarInterval {
     let (mut lo, mut hi) = if x.has_finite() {
-        (f64_next_down(x.min.tanh()).max(-1.0), f64_next_up(x.max.tanh()).min(1.0))
+        (
+            f64_next_down(x.min.tanh()).max(-1.0),
+            f64_next_up(x.max.tanh()).min(1.0),
+        )
     } else {
         (f64::INFINITY, f64::NEG_INFINITY)
     };
@@ -704,7 +721,10 @@ fn div_interval(a: ScalarInterval, b: ScalarInterval) -> (ScalarInterval, bool) 
         } else {
             (f64::INFINITY, f64::NEG_INFINITY)
         };
-        return (ScalarInterval::finalize(lo, hi, nan, pos_inf, neg_inf), true);
+        return (
+            ScalarInterval::finalize(lo, hi, nan, pos_inf, neg_inf),
+            true,
+        );
     }
 
     let b_pos = (b.has_finite() && b.max > 0.0) || b.may_be_pos_inf;
@@ -747,7 +767,10 @@ fn div_interval(a: ScalarInterval, b: ScalarInterval) -> (ScalarInterval, bool) 
         hi = hi.max(0.0);
     }
 
-    (ScalarInterval::finalize(lo, hi, nan, pos_inf, neg_inf), false)
+    (
+        ScalarInterval::finalize(lo, hi, nan, pos_inf, neg_inf),
+        false,
+    )
 }
 
 fn max_interval(a: ScalarInterval, b: ScalarInterval) -> ScalarInterval {
@@ -1073,9 +1096,7 @@ mod tests {
 
     use xlaxiom_core::{DType, SplitMix64};
 
-    use super::{
-        analyze_module_precision, HazardKind, PrecisionFormat, ScalarInterval,
-    };
+    use super::{analyze_module_precision, HazardKind, PrecisionFormat, ScalarInterval};
     use crate::interp::{eval_reference, TensorValue};
     use crate::ir::{LiteralData, ModuleBuilder, OpKind, TensorType, ValueId};
 
@@ -1091,23 +1112,9 @@ mod tests {
             ty.clone(),
             None,
         );
-        let scaled = b.add_op(
-            OpKind::Multiply {
-                lhs: x,
-                rhs: scale,
-            },
-            ty.clone(),
-            None,
-        );
+        let scaled = b.add_op(OpKind::Multiply { lhs: x, rhs: scale }, ty.clone(), None);
         let bad_sqrt = b.add_op(OpKind::Sqrt { input: x }, ty.clone(), None);
-        let div_zero = b.add_op(
-            OpKind::Divide {
-                lhs: scale,
-                rhs: x,
-            },
-            ty,
-            None,
-        );
+        let div_zero = b.add_op(OpKind::Divide { lhs: scale, rhs: x }, ty, None);
         let module = b.finish(vec![scaled, bad_sqrt, div_zero]);
 
         let mut inputs = BTreeMap::new();
@@ -1132,13 +1139,15 @@ mod tests {
                 && h.kind == HazardKind::SubnormalFlush
         }));
         // `bad_sqrt` on [-1, 1] triggers NaN propagation.
-        assert!(report.hazards.iter().any(|h| {
-            h.value_id == bad_sqrt && h.kind == HazardKind::NanPropagation
-        }));
+        assert!(report
+            .hazards
+            .iter()
+            .any(|h| { h.value_id == bad_sqrt && h.kind == HazardKind::NanPropagation }));
         // `div_zero` with x in [-1, 1] triggers DivisionByZero and Overflow.
-        assert!(report.hazards.iter().any(|h| {
-            h.value_id == div_zero && h.kind == HazardKind::DivisionByZero
-        }));
+        assert!(report
+            .hazards
+            .iter()
+            .any(|h| { h.value_id == div_zero && h.kind == HazardKind::DivisionByZero }));
     }
 
     #[test]
@@ -1176,7 +1185,11 @@ mod tests {
                 let u2 = (r.next_u64() as f64) / (u64::MAX as f64);
                 let a = (u1 * 16.0) - 8.0;
                 let c = (u2 * 16.0) - 8.0;
-                if a <= c { (a, c) } else { (c, a) }
+                if a <= c {
+                    (a, c)
+                } else {
+                    (c, a)
+                }
             };
             let (x_lo, x_hi) = rand_bound(&mut rng);
             let (y_lo, y_hi) = rand_bound(&mut rng);

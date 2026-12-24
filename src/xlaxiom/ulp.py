@@ -56,8 +56,9 @@ def ulp_distance(actual: Any, desired: Any) -> np.ndarray[Any, Any]:
         a_f = a.astype(np.float64)
         b_f = b.astype(np.float64)
 
-    nan_a = np.isnan(a_f.astype(np.float64))
-    nan_b = np.isnan(b_f.astype(np.float64))
+    with np.errstate(invalid="ignore"):
+        nan_a = np.isnan(a_f.astype(np.float64))
+        nan_b = np.isnan(b_f.astype(np.float64))
     oa = _ordered_ints(a_f)
     ob = _ordered_ints(b_f)
     hi = np.maximum(oa, ob).astype(np.uint64)

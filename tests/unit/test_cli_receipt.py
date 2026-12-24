@@ -272,3 +272,138 @@ def test_cli_receipt_verify_positive_tampered_and_wrong_hmac(
     out_bad_hex = json.loads(capsys.readouterr().out)
     assert out_bad_hex["status"] == "rejected"
     assert out_bad_hex["error_code"] == "invalid_hmac_key_hex"
+
+
+def test_cli_receipt_bind_and_verify_binding_roundtrip_and_tamper(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    artifact_file = tmp_path / "xlaxiom-compile.bin"
+    artifact_file.write_bytes(b"deterministic-release-artifact-payload-v3.4.0")
+
+    hmac_key = b"binding-cli-test-key"
+    receipt = CompilationReceipt.build(
+        source_ir_sha256="a" * 64,
+        mesh_commitment_sha256="b" * 64,
+        precision_contract=PrecisionContract(
+            dtype="f32",
+            max_ulp=0,
+            preserve_signed_zero=True,
+            preserve_nan=True,
+            preserve_subnormals=True,
+            allow_fast_math=False,
+        ),
+        pass_records=[
+            PassRecord(
+                pass_name="egraph-equality-saturation",
+                output_ir_sha256="c" * 64,
+                observed_max_ulp=0,
+                signed_zero_preserved=True,
+                nan_preserved=True,
+                subnormals_preserved=True,
+            )
+        ],
+        hmac_key=hmac_key,
+    )
+    receipt_path = tmp_path / "receipt.json"
+    receipt_path.write_text(receipt.to_canonical_json(), encoding="utf-8")
+
+    binding_path = tmp_path / "binding.json"
+    commit_sha = "71dc9d8123456789abcdef0123456789abcdef01"
+    toolchain = "rustc 1.100.0 (test)"
+
+    rc_bind = main(
+        [
+            "receipt",
+            "bind",
+            "--artifact",
+            str(artifact_file),
+            "--receipt",
+            str(receipt_path),
+            "--toolchain-version",
+            toolchain,
+            "--git-commit-sha",
+            commit_sha,
+            "--param",
+            "profile=release",
+            "--param",
+            "target=x86_64-unknown-linux-gnu",
+            "--hmac-key-hex",
+            hmac_key.hex(),
+            "--output",
+            str(binding_path),
+        ]
+    )
+    assert rc_bind == 0
+    bind_out = json.loads(capsys.readouterr().out)
+    assert bind_out["status"] == "bound"
+    assert bind_out["schema_version"] == "xlaxiom.artifact-binding.v1"
+    assert bind_out["has_hmac"] is True
+    assert binding_path.is_file()
+
+    # Validate emitted binding JSON matches docs/schemas/artifact-binding-v1.schema.json keys.
+    schema = json.loads(
+        (Path(__file__).resolve().parents[2] / "docs" / "schemas" / "artifact-binding-v1.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    emitted = json.loads(binding_path.read_text(encoding="utf-8"))
+    assert set(emitted.keys()) == set(schema["required"])
+
+    # Full positive verification with artifact, receipt, toolchain, commit, params, and HMAC.
+    rc_ok = main(
+        [
+            "receipt",
+            "verify-binding",
+            "--binding",
+            str(binding_path),
+            "--artifact",
+            str(artifact_file),
+            "--receipt",
+            str(receipt_path),
+            "--toolchain-version",
+            toolchain,
+            "--git-commit-sha",
+            commit_sha,
+            "--param",
+            "target=x86_64-unknown-linux-gnu",
+            "--param",
+            "profile=release",
+            "--hmac-key-hex",
+            hmac_key.hex(),
+        ]
+    )
+    assert rc_ok == 0
+    verify_out = json.loads(capsys.readouterr().out)
+    assert verify_out["status"] == "verified"
+    assert verify_out["binding_sha256"] == bind_out["binding_sha256"]
+
+    # Artifact bit-flip must fail closed with exit 2.
+    tampered_artifact = tmp_path / "tampered.bin"
+    tampered_artifact.write_bytes(b"tampered-release-artifact-payload-v3.4.0")
+    rc_bad_art = main(
+        [
+            "receipt",
+            "verify-binding",
+            "--binding",
+            str(binding_path),
+            "--artifact",
+            str(tampered_artifact),
+        ]
+    )
+    assert rc_bad_art == 2
+    bad_art_out = json.loads(capsys.readouterr().out)
+    assert bad_art_out["status"] == "rejected"
+    assert bad_art_out["error_code"] == "artifact_hash_mismatch"
+
+    # Requiring Ed25519 on an unsigned binding fails closed.
+    rc_no_ed = main(
+        [
+            "receipt",
+            "verify-binding",
+            "--binding",
+            str(binding_path),
+            "--require-ed25519",
+        ]
+    )
+    assert rc_no_ed == 2
+    assert json.loads(capsys.readouterr().out)["error_code"] == "missing_ed25519_signature"
