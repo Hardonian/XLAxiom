@@ -1047,7 +1047,7 @@ pub fn f16_bits_to_f32(bits: u16) -> f32 {
         } else {
             // Normalize binary16 subnormal into binary32 normal.
             let shift = frac.leading_zeros() - 21;
-            let norm_frac = (frac << (shift + 1)) & 0x03ff;
+            let norm_frac = (frac << shift) & 0x03ff;
             let norm_exp = 127 - 14 - shift;
             sign | (norm_exp << 23) | (norm_frac << 13)
         }

@@ -5,17 +5,26 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import re
-from collections.abc import Sequence
-from dataclasses import dataclass
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import TypeAlias
 
 RECEIPT_SCHEMA_VERSION = "xlaxiom.receipt.v1"
+ARTIFACT_BINDING_SCHEMA_VERSION = "xlaxiom.artifact-binding.v1"
 LEAF_DOMAIN_PREFIX = b"\x00"
 NODE_DOMAIN_PREFIX = b"\x01"
 GENESIS_DOMAIN = b"xlaxiom.receipt.v1.genesis\x00"
 PASS_WITNESS_DOMAIN = b"xlaxiom.pass_witness.v1\x00"
 RECEIPT_DOMAIN = b"xlaxiom.receipt.v1\x00"
+ARTIFACT_BINDING_DOMAIN = b"xlaxiom.artifact-binding.v1\x00"
+ARTIFACT_BINDING_ED25519_DOMAIN = b"xlaxiom.artifact-binding.v1.ed25519\x00"
+_ED25519_SPKI_PREFIX = bytes.fromhex("302a300506032b6570032100")
 VALID_DTYPES: frozenset[str] = frozenset({"f16", "bf16", "f32", "f64", "i32", "i64", "i1"})
 MAX_JSON_DEPTH = 64
 _STRING_BOUNDARY = re.compile(r'["\\\x00-\x1f]')
@@ -1335,3 +1344,566 @@ def verify_receipt_json(
         require_hmac=require_hmac,
     )
     return receipt
+
+
+def _decode_lower_hex_exact(raw: str, expected_bytes: int, field: str) -> bytes:
+    expected_chars = expected_bytes * 2
+    if len(raw) != expected_chars:
+        raise ReceiptVerificationError(
+            "invalid_hex_length",
+            f"{field}: expected {expected_chars} lowercase hex characters, got {len(raw)}",
+        )
+    for idx, ch in enumerate(raw):
+        if not ("0" <= ch <= "9" or "a" <= ch <= "f"):
+            raise ReceiptVerificationError(
+                "invalid_hex_digit",
+                f"{field}: invalid lowercase hex character {ch!r} at index {idx}",
+            )
+    return bytes.fromhex(raw)
+
+
+def _validate_git_commit_sha(raw: str, field: str = "git_commit_sha") -> str:
+    if len(raw) not in (40, 64) or not all("0" <= ch <= "9" or "a" <= ch <= "f" for ch in raw):
+        raise ReceiptVerificationError(
+            "invalid_git_commit_sha",
+            f"{field}: expected 40 or 64 lowercase hexadecimal characters",
+        )
+    return raw
+
+
+def _find_openssl_executable() -> str | None:
+    found = shutil.which("openssl")
+    if found:
+        return found
+    if os.name == "nt":
+        for candidate in (
+            r"C:\Program Files\Git\usr\bin\openssl.exe",
+            r"C:\Program Files\Git\mingw64\bin\openssl.exe",
+        ):
+            if Path(candidate).is_file():
+                return candidate
+    return None
+
+
+def _ed25519_verify_via_openssl(public_key_32: bytes, message: bytes, signature_64: bytes) -> bool:
+    openssl = _find_openssl_executable()
+    if openssl is None:
+        raise ReceiptVerificationError(
+            "missing_ed25519_verifier",
+            "Ed25519 verification requires openssl or a custom ed25519_verifier callback",
+        )
+    spki_der = _ED25519_SPKI_PREFIX + public_key_32
+    with tempfile.TemporaryDirectory(prefix="xlaxiom-ed25519-") as tmpdir:
+        tmp = Path(tmpdir)
+        pub_path = tmp / "pub.der"
+        msg_path = tmp / "msg.bin"
+        sig_path = tmp / "sig.bin"
+        pub_path.write_bytes(spki_der)
+        msg_path.write_bytes(message)
+        sig_path.write_bytes(signature_64)
+        proc = subprocess.run(
+            [
+                openssl,
+                "pkeyutl",
+                "-verify",
+                "-pubin",
+                "-inkey",
+                str(pub_path),
+                "-keyform",
+                "DER",
+                "-rawin",
+                "-in",
+                str(msg_path),
+                "-sigfile",
+                str(sig_path),
+            ],
+            capture_output=True,
+            check=False,
+        )
+        return proc.returncode == 0
+
+
+def sign_ed25519_with_openssl(
+    message: bytes,
+    private_key_pem: str | Path,
+) -> tuple[str, str]:
+    """Sign `message` with an Ed25519 PEM private key via OpenSSL (`-rawin`).
+
+    Returns `(public_key_hex_64, signature_hex_128)` without reading the private key into Python.
+    """
+    openssl = _find_openssl_executable()
+    if openssl is None:
+        raise ReceiptVerificationError(
+            "missing_ed25519_signer",
+            "OpenSSL is required for Ed25519 signing and was not found",
+        )
+    key_path = str(private_key_pem)
+    with tempfile.TemporaryDirectory(prefix="xlaxiom-ed25519-sign-") as tmpdir:
+        tmp = Path(tmpdir)
+        msg_path = tmp / "msg.bin"
+        sig_path = tmp / "sig.bin"
+        pub_path = tmp / "pub.der"
+        msg_path.write_bytes(message)
+
+        pub_proc = subprocess.run(
+            [openssl, "pkey", "-in", key_path, "-pubout", "-outform", "DER", "-out", str(pub_path)],
+            capture_output=True,
+            check=False,
+        )
+        if pub_proc.returncode != 0 or not pub_path.is_file():
+            detail = pub_proc.stderr.decode("utf-8", "replace")[-300:]
+            raise ReceiptVerificationError(
+                "ed25519_sign_failed",
+                f"failed to extract Ed25519 public key: {detail}",
+            )
+        spki_der = pub_path.read_bytes()
+        if len(spki_der) != len(_ED25519_SPKI_PREFIX) + 32 or not spki_der.startswith(
+            _ED25519_SPKI_PREFIX
+        ):
+            raise ReceiptVerificationError(
+                "invalid_ed25519_key",
+                "private key is not a standard Ed25519 key",
+            )
+        raw_pub = spki_der[len(_ED25519_SPKI_PREFIX) :]
+
+        sign_proc = subprocess.run(
+            [
+                openssl,
+                "pkeyutl",
+                "-sign",
+                "-inkey",
+                key_path,
+                "-rawin",
+                "-in",
+                str(msg_path),
+                "-out",
+                str(sig_path),
+            ],
+            capture_output=True,
+            check=False,
+        )
+        if sign_proc.returncode != 0 or not sig_path.is_file():
+            detail = sign_proc.stderr.decode("utf-8", "replace")[-300:]
+            raise ReceiptVerificationError(
+                "ed25519_sign_failed",
+                f"OpenSSL Ed25519 signing failed: {detail}",
+            )
+        raw_sig = sig_path.read_bytes()
+        if len(raw_sig) != 64:
+            raise ReceiptVerificationError(
+                "ed25519_sign_failed",
+                f"expected 64-byte Ed25519 signature, got {len(raw_sig)}",
+            )
+        return raw_pub.hex(), raw_sig.hex()
+
+
+Ed25519Verifier = Callable[[bytes, bytes, bytes], bool]
+
+
+@dataclass(frozen=True)
+class ArtifactBindingManifest:
+    """Deterministic `xlaxiom.artifact-binding.v1` manifest binding a built artifact to a receipt,
+    toolchain version, git commit SHA, and canonicalized build/verification parameters.
+    """
+
+    schema_version: str
+    artifact_name: str
+    artifact_sha256: str
+    receipt_sha256: str
+    merkle_root: str
+    toolchain_version: str
+    git_commit_sha: str
+    parameters: tuple[tuple[str, str], ...]
+    binding_sha256: str
+    hmac_sha256_tag: str | None
+    ed25519_public_key_hex: str | None
+    ed25519_signature_hex: str | None
+
+    @classmethod
+    def build(
+        cls,
+        *,
+        artifact_name: str,
+        artifact_sha256: str,
+        receipt: CompilationReceipt,
+        toolchain_version: str,
+        git_commit_sha: str,
+        parameters: Mapping[str, str],
+        hmac_key: bytes | None = None,
+    ) -> ArtifactBindingManifest:
+        """Build and seal an `ArtifactBindingManifest` from a verified `CompilationReceipt`."""
+        receipt.verify()
+        return cls.build_from_digests(
+            artifact_name=artifact_name,
+            artifact_sha256=artifact_sha256,
+            receipt_sha256=receipt.receipt_sha256,
+            merkle_root=receipt.merkle_root,
+            toolchain_version=toolchain_version,
+            git_commit_sha=git_commit_sha,
+            parameters=parameters,
+            hmac_key=hmac_key,
+        )
+
+    @classmethod
+    def build_from_digests(
+        cls,
+        *,
+        artifact_name: str,
+        artifact_sha256: str,
+        receipt_sha256: str,
+        merkle_root: str,
+        toolchain_version: str,
+        git_commit_sha: str,
+        parameters: Mapping[str, str],
+        hmac_key: bytes | None = None,
+    ) -> ArtifactBindingManifest:
+        """Build and seal an `ArtifactBindingManifest` from validated digests and metadata."""
+        if not artifact_name:
+            raise ReceiptVerificationError(
+                "artifact_binding_invalid", "artifact_name must not be empty"
+            )
+        if not toolchain_version:
+            raise ReceiptVerificationError(
+                "artifact_binding_invalid", "toolchain_version must not be empty"
+            )
+        _decode_lower_hex32(artifact_sha256, "artifact_sha256")
+        _decode_lower_hex32(receipt_sha256, "receipt_sha256")
+        _decode_lower_hex32(merkle_root, "merkle_root")
+        _validate_git_commit_sha(git_commit_sha)
+        sorted_params = tuple(sorted((str(k), str(v)) for k, v in parameters.items()))
+
+        draft = cls(
+            schema_version=ARTIFACT_BINDING_SCHEMA_VERSION,
+            artifact_name=artifact_name,
+            artifact_sha256=artifact_sha256,
+            receipt_sha256=receipt_sha256,
+            merkle_root=merkle_root,
+            toolchain_version=toolchain_version,
+            git_commit_sha=git_commit_sha,
+            parameters=sorted_params,
+            binding_sha256="0" * 64,
+            hmac_sha256_tag=None,
+            ed25519_public_key_hex=None,
+            ed25519_signature_hex=None,
+        )
+        digest_bytes = draft.compute_binding_sha256_bytes()
+        tag_hex: str | None = None
+        if hmac_key is not None:
+            if len(hmac_key) == 0:
+                raise ReceiptVerificationError(
+                    "empty_hmac_key", "hmac_key must not be empty when provided"
+                )
+            tag_hex = hmac.new(hmac_key, digest_bytes, hashlib.sha256).hexdigest()
+        return replace(draft, binding_sha256=digest_bytes.hex(), hmac_sha256_tag=tag_hex)
+
+    def ed25519_signing_message(self) -> bytes:
+        """Return `ARTIFACT_BINDING_ED25519_DOMAIN || binding_sha256_bytes`."""
+        return ARTIFACT_BINDING_ED25519_DOMAIN + _decode_lower_hex32(
+            self.binding_sha256, "binding.binding_sha256"
+        )
+
+    def with_ed25519_signature(
+        self, public_key_hex: str, signature_hex: str
+    ) -> ArtifactBindingManifest:
+        """Return a copy carrying a validated Ed25519 public key and signature hex pair."""
+        _decode_lower_hex32(public_key_hex, "binding.ed25519_public_key_hex")
+        _decode_lower_hex_exact(signature_hex, 64, "binding.ed25519_signature_hex")
+        return replace(
+            self,
+            ed25519_public_key_hex=public_key_hex,
+            ed25519_signature_hex=signature_hex,
+        )
+
+    def sign_ed25519(self, private_key_pem: str | Path) -> ArtifactBindingManifest:
+        """Sign this manifest's `ed25519_signing_message()` using OpenSSL Ed25519."""
+        pub_hex, sig_hex = sign_ed25519_with_openssl(
+            self.ed25519_signing_message(), private_key_pem
+        )
+        return self.with_ed25519_signature(pub_hex, sig_hex)
+
+    def _body_json_value(self) -> dict[str, JsonValue]:
+        return {
+            "artifact_name": self.artifact_name,
+            "artifact_sha256": self.artifact_sha256,
+            "git_commit_sha": self.git_commit_sha,
+            "merkle_root": self.merkle_root,
+            "parameters": {k: v for k, v in self.parameters},
+            "receipt_sha256": self.receipt_sha256,
+            "schema_version": self.schema_version,
+            "toolchain_version": self.toolchain_version,
+        }
+
+    def compute_binding_sha256_bytes(self) -> bytes:
+        body = to_canonical_json(self._body_json_value()).encode("utf-8")
+        return hashlib.sha256(ARTIFACT_BINDING_DOMAIN + body).digest()
+
+    def to_json_value(self) -> dict[str, JsonValue]:
+        body = self._body_json_value()
+        body["binding_sha256"] = self.binding_sha256
+        body["ed25519_public_key_hex"] = self.ed25519_public_key_hex
+        body["ed25519_signature_hex"] = self.ed25519_signature_hex
+        body["hmac_sha256_tag"] = self.hmac_sha256_tag
+        return body
+
+    def to_canonical_json(self) -> str:
+        return to_canonical_json(self.to_json_value())
+
+    @classmethod
+    def from_json_value(cls, value: JsonValue) -> ArtifactBindingManifest:
+        ctx = "ArtifactBindingManifest"
+        mapping = dict(_ensure_dict(value, ctx))
+        artifact_name = _ensure_str(
+            _pop_required(mapping, ctx, "artifact_name"), "binding.artifact_name"
+        )
+        artifact_sha256 = _ensure_hash32_hex(
+            _pop_required(mapping, ctx, "artifact_sha256"), "binding.artifact_sha256"
+        )
+        binding_sha256 = _ensure_hash32_hex(
+            _pop_required(mapping, ctx, "binding_sha256"), "binding.binding_sha256"
+        )
+        raw_pk = _pop_required(mapping, ctx, "ed25519_public_key_hex")
+        ed25519_public_key_hex = (
+            None if raw_pk is None else _ensure_str(raw_pk, "binding.ed25519_public_key_hex")
+        )
+        raw_sig = _pop_required(mapping, ctx, "ed25519_signature_hex")
+        ed25519_signature_hex = (
+            None if raw_sig is None else _ensure_str(raw_sig, "binding.ed25519_signature_hex")
+        )
+        git_commit_sha = _ensure_str(
+            _pop_required(mapping, ctx, "git_commit_sha"), "binding.git_commit_sha"
+        )
+        raw_hmac = _pop_required(mapping, ctx, "hmac_sha256_tag")
+        hmac_sha256_tag = (
+            None if raw_hmac is None else _ensure_hash32_hex(raw_hmac, "binding.hmac_sha256_tag")
+        )
+        merkle_root = _ensure_hash32_hex(
+            _pop_required(mapping, ctx, "merkle_root"), "binding.merkle_root"
+        )
+        raw_params = _ensure_dict(_pop_required(mapping, ctx, "parameters"), "binding.parameters")
+        params_pairs: list[tuple[str, str]] = []
+        for k, v in sorted(raw_params.items()):
+            params_pairs.append((k, _ensure_str(v, f"binding.parameters.{k}")))
+        receipt_sha256 = _ensure_hash32_hex(
+            _pop_required(mapping, ctx, "receipt_sha256"), "binding.receipt_sha256"
+        )
+        schema_version = _ensure_str(
+            _pop_required(mapping, ctx, "schema_version"), "binding.schema_version"
+        )
+        toolchain_version = _ensure_str(
+            _pop_required(mapping, ctx, "toolchain_version"), "binding.toolchain_version"
+        )
+        _finish_object(mapping, ctx)
+        return cls(
+            schema_version=schema_version,
+            artifact_name=artifact_name,
+            artifact_sha256=artifact_sha256,
+            receipt_sha256=receipt_sha256,
+            merkle_root=merkle_root,
+            toolchain_version=toolchain_version,
+            git_commit_sha=git_commit_sha,
+            parameters=tuple(params_pairs),
+            binding_sha256=binding_sha256,
+            hmac_sha256_tag=hmac_sha256_tag,
+            ed25519_public_key_hex=ed25519_public_key_hex,
+            ed25519_signature_hex=ed25519_signature_hex,
+        )
+
+    @classmethod
+    def from_canonical_json(cls, raw: str | bytes) -> ArtifactBindingManifest:
+        return cls.from_json_value(parse_canonical_json(raw))
+
+    @classmethod
+    def from_json_strict(cls, raw: str | bytes) -> ArtifactBindingManifest:
+        return cls.from_json_value(parse_json_strict(raw))
+
+    def verify(
+        self,
+        *,
+        expected_artifact_sha256: str | None = None,
+        expected_artifact_path: str | Path | None = None,
+        expected_receipt: CompilationReceipt | None = None,
+        expected_toolchain_version: str | None = None,
+        expected_git_commit_sha: str | None = None,
+        expected_parameters: Mapping[str, str] | None = None,
+        hmac_key: bytes | None = None,
+        require_hmac: bool = False,
+        expected_ed25519_public_key_hex: str | None = None,
+        ed25519_verifier: Ed25519Verifier | None = None,
+        require_ed25519: bool = False,
+    ) -> None:
+        """Fail-closed verification of manifest digest, artifact, receipt, toolchain, git SHA,
+        canonical parameters, HMAC-SHA256, and Ed25519 signatures.
+        """
+        if self.schema_version != ARTIFACT_BINDING_SCHEMA_VERSION:
+            raise ReceiptVerificationError(
+                "schema_version_mismatch",
+                f"expected schema_version {ARTIFACT_BINDING_SCHEMA_VERSION!r}, "
+                f"got {self.schema_version!r}",
+            )
+        if not self.artifact_name:
+            raise ReceiptVerificationError(
+                "artifact_binding_invalid", "artifact_name must not be empty"
+            )
+        if not self.toolchain_version:
+            raise ReceiptVerificationError(
+                "artifact_binding_invalid", "toolchain_version must not be empty"
+            )
+        _validate_git_commit_sha(self.git_commit_sha)
+
+        artifact_bytes = _decode_lower_hex32(self.artifact_sha256, "binding.artifact_sha256")
+        receipt_bytes = _decode_lower_hex32(self.receipt_sha256, "binding.receipt_sha256")
+        merkle_bytes = _decode_lower_hex32(self.merkle_root, "binding.merkle_root")
+        recorded_binding = _decode_lower_hex32(self.binding_sha256, "binding.binding_sha256")
+        expected_binding = self.compute_binding_sha256_bytes()
+        if not _ct_eq_bytes(recorded_binding, expected_binding):
+            raise ReceiptVerificationError(
+                "binding_digest_mismatch", "binding_sha256 digest mismatch"
+            )
+
+        if expected_artifact_path is not None:
+            file_digest = hashlib.sha256(Path(expected_artifact_path).read_bytes()).digest()
+            if not _ct_eq_bytes(artifact_bytes, file_digest):
+                raise ReceiptVerificationError(
+                    "artifact_hash_mismatch",
+                    "artifact_sha256 does not match built artifact file bytes",
+                )
+        if expected_artifact_sha256 is not None:
+            exp_art = _decode_lower_hex32(expected_artifact_sha256, "expected_artifact_sha256")
+            if not _ct_eq_bytes(artifact_bytes, exp_art):
+                raise ReceiptVerificationError(
+                    "artifact_hash_mismatch", "artifact_sha256 mismatch against expected digest"
+                )
+        if expected_receipt is not None:
+            expected_receipt.verify()
+            if not _ct_eq_bytes(
+                receipt_bytes,
+                _decode_lower_hex32(expected_receipt.receipt_sha256, "receipt.receipt_sha256"),
+            ):
+                raise ReceiptVerificationError(
+                    "receipt_digest_mismatch",
+                    "receipt_sha256 mismatch against CompilationReceipt",
+                )
+            if not _ct_eq_bytes(
+                merkle_bytes,
+                _decode_lower_hex32(expected_receipt.merkle_root, "receipt.merkle_root"),
+            ):
+                raise ReceiptVerificationError(
+                    "merkle_root_mismatch",
+                    "merkle_root mismatch against CompilationReceipt",
+                )
+        if (
+            expected_toolchain_version is not None
+            and self.toolchain_version != expected_toolchain_version
+        ):
+            raise ReceiptVerificationError(
+                "toolchain_version_mismatch",
+                f"toolchain_version mismatch: expected {expected_toolchain_version!r}, "
+                f"got {self.toolchain_version!r}",
+            )
+        if expected_git_commit_sha is not None and self.git_commit_sha != expected_git_commit_sha:
+            raise ReceiptVerificationError(
+                "git_commit_sha_mismatch",
+                f"git_commit_sha mismatch: expected {expected_git_commit_sha!r}, "
+                f"got {self.git_commit_sha!r}",
+            )
+        if expected_parameters is not None:
+            expected_sorted = tuple(
+                sorted((str(k), str(v)) for k, v in expected_parameters.items())
+            )
+            if self.parameters != expected_sorted:
+                raise ReceiptVerificationError(
+                    "binding_parameters_mismatch", "canonicalized parameters mismatch"
+                )
+
+        if require_hmac and hmac_key is None:
+            raise ReceiptVerificationError(
+                "missing_hmac_key", "HMAC verification requested without an HMAC key"
+            )
+        if hmac_key is not None:
+            if self.hmac_sha256_tag is None:
+                raise ReceiptVerificationError(
+                    "missing_hmac_tag", "binding is missing required hmac_sha256_tag"
+                )
+            tag_bytes = _decode_lower_hex32(self.hmac_sha256_tag, "binding.hmac_sha256_tag")
+            expected_tag = hmac.new(hmac_key, recorded_binding, hashlib.sha256).digest()
+            if not _ct_eq_bytes(tag_bytes, expected_tag):
+                raise ReceiptVerificationError(
+                    "hmac_tag_mismatch", "hmac_sha256_tag verification failed"
+                )
+
+        has_pk = self.ed25519_public_key_hex is not None
+        has_sig = self.ed25519_signature_hex is not None
+        if has_pk != has_sig:
+            raise ReceiptVerificationError(
+                "artifact_binding_invalid",
+                "ed25519_public_key_hex and ed25519_signature_hex must both be set or both be null",
+            )
+
+        ed25519_pair: tuple[bytes, bytes] | None = None
+        if self.ed25519_public_key_hex is not None and self.ed25519_signature_hex is not None:
+            pk_bytes = _decode_lower_hex32(
+                self.ed25519_public_key_hex, "binding.ed25519_public_key_hex"
+            )
+            sig_bytes = _decode_lower_hex_exact(
+                self.ed25519_signature_hex, 64, "binding.ed25519_signature_hex"
+            )
+            ed25519_pair = (pk_bytes, sig_bytes)
+
+        if expected_ed25519_public_key_hex is not None:
+            exp_pk = _decode_lower_hex32(
+                expected_ed25519_public_key_hex, "expected_ed25519_public_key_hex"
+            )
+            if ed25519_pair is None or not _ct_eq_bytes(ed25519_pair[0], exp_pk):
+                raise ReceiptVerificationError(
+                    "ed25519_public_key_mismatch",
+                    "ed25519_public_key_hex missing or does not match expected public key",
+                )
+
+        if require_ed25519 or ed25519_pair is not None:
+            if ed25519_pair is None:
+                raise ReceiptVerificationError(
+                    "missing_ed25519_signature", "required Ed25519 signature is missing"
+                )
+            verify_fn = ed25519_verifier or _ed25519_verify_via_openssl
+            if not verify_fn(ed25519_pair[0], self.ed25519_signing_message(), ed25519_pair[1]):
+                raise ReceiptVerificationError(
+                    "ed25519_signature_mismatch", "Ed25519 signature verification failed"
+                )
+
+
+def verify_artifact_binding_json(
+    raw: str | bytes,
+    *,
+    strict_canonical: bool = True,
+    expected_artifact_sha256: str | None = None,
+    expected_artifact_path: str | Path | None = None,
+    expected_receipt: CompilationReceipt | None = None,
+    expected_toolchain_version: str | None = None,
+    expected_git_commit_sha: str | None = None,
+    expected_parameters: Mapping[str, str] | None = None,
+    hmac_key: bytes | None = None,
+    require_hmac: bool = False,
+    expected_ed25519_public_key_hex: str | None = None,
+    ed25519_verifier: Ed25519Verifier | None = None,
+    require_ed25519: bool = False,
+) -> ArtifactBindingManifest:
+    """Parse and fail-closed verify an `xlaxiom.artifact-binding.v1` JSON manifest."""
+    manifest = (
+        ArtifactBindingManifest.from_canonical_json(raw)
+        if strict_canonical
+        else ArtifactBindingManifest.from_json_strict(raw)
+    )
+    manifest.verify(
+        expected_artifact_sha256=expected_artifact_sha256,
+        expected_artifact_path=expected_artifact_path,
+        expected_receipt=expected_receipt,
+        expected_toolchain_version=expected_toolchain_version,
+        expected_git_commit_sha=expected_git_commit_sha,
+        expected_parameters=expected_parameters,
+        hmac_key=hmac_key,
+        require_hmac=require_hmac,
+        expected_ed25519_public_key_hex=expected_ed25519_public_key_hex,
+        ed25519_verifier=ed25519_verifier,
+        require_ed25519=require_ed25519,
+    )
+    return manifest

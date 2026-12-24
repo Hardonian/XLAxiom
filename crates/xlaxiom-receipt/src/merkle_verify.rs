@@ -92,14 +92,20 @@ pub fn compute_merkle_root_from_hashes(leaf_hashes: &[[u8; 32]]) -> [u8; 32] {
         return hash_empty();
     }
     if n == 1 {
-        return leaf_hashes[0];
+        return match leaf_hashes.first() {
+            Some(first) => *first,
+            None => hash_empty(),
+        };
     }
     match checked_largest_power_of_two_lt(n) {
-        Some(k) => {
-            let left = compute_merkle_root_from_hashes(&leaf_hashes[..k]);
-            let right = compute_merkle_root_from_hashes(&leaf_hashes[k..]);
-            hash_internal(&left, &right)
-        }
+        Some(k) => match leaf_hashes.split_at_checked(k) {
+            Some((left_slice, right_slice)) => {
+                let left = compute_merkle_root_from_hashes(left_slice);
+                let right = compute_merkle_root_from_hashes(right_slice);
+                hash_internal(&left, &right)
+            }
+            None => hash_empty(),
+        },
         None => hash_empty(),
     }
 }
@@ -161,9 +167,20 @@ pub fn fold_rfc6962_audit_path(
     let mut acc = *leaf_hash;
     let mut step = 0usize;
     while step < path.depth {
-        let sibling = &audit_path[step];
+        let Some(sibling) = audit_path.get(step) else {
+            return Err(MerkleVerifyError::ProofLengthMismatch {
+                expected: path.depth,
+                actual: audit_path.len(),
+            });
+        };
         let level = path.depth - 1 - step;
-        acc = if path.is_left[level] {
+        let Some(&is_left) = path.is_left.get(level) else {
+            return Err(MerkleVerifyError::ProofLengthMismatch {
+                expected: path.depth,
+                actual: audit_path.len(),
+            });
+        };
+        acc = if is_left {
             hash_internal(&acc, sibling)
         } else {
             hash_internal(sibling, &acc)
@@ -188,4 +205,75 @@ pub fn verify_merkle_inclusion_root(
         return Err(MerkleVerifyError::RootMismatch);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        checked_largest_power_of_two_lt, compute_merkle_root_from_hashes, compute_rfc6962_path,
+        fold_rfc6962_audit_path, hash_empty, hash_internal, verify_merkle_inclusion_root,
+        MerkleVerifyError, MAX_MERKLE_DEPTH,
+    };
+    use xlaxiom_core::sha256;
+
+    #[test]
+    fn no_std_merkle_verify_edge_bounds_and_roundtrip() {
+        assert_eq!(checked_largest_power_of_two_lt(0), None);
+        assert_eq!(checked_largest_power_of_two_lt(1), None);
+        assert_eq!(checked_largest_power_of_two_lt(2), Some(1));
+        assert_eq!(checked_largest_power_of_two_lt(3), Some(2));
+        assert_eq!(checked_largest_power_of_two_lt(4), Some(2));
+        assert_eq!(checked_largest_power_of_two_lt(5), Some(4));
+        assert_eq!(
+            checked_largest_power_of_two_lt(usize::MAX),
+            Some(1usize << (usize::BITS - 1))
+        );
+
+        assert_eq!(
+            compute_rfc6962_path(0, 0),
+            Err(MerkleVerifyError::EmptyTree)
+        );
+        assert_eq!(
+            compute_rfc6962_path(3, 3),
+            Err(MerkleVerifyError::IndexOutOfBounds {
+                index: 3,
+                leaf_count: 3,
+            })
+        );
+        assert_eq!(compute_merkle_root_from_hashes(&[]), hash_empty());
+
+        let max_path = compute_rfc6962_path(usize::MAX - 1, usize::MAX).unwrap();
+        assert!(max_path.depth < MAX_MERKLE_DEPTH);
+
+        // 3-leaf non-power-of-two tree roundtrip and odd-tail rejection.
+        let h0 = sha256(b"\x00leaf0");
+        let h1 = sha256(b"\x00leaf1");
+        let h2 = sha256(b"\x00leaf2");
+        let root = compute_merkle_root_from_hashes(&[h0, h1, h2]);
+        let h01 = hash_internal(&h0, &h1);
+        assert_eq!(root, hash_internal(&h01, &h2));
+
+        assert_eq!(
+            verify_merkle_inclusion_root(0, 3, &h0, &[h1, h2], &root),
+            Ok(())
+        );
+        assert_eq!(
+            verify_merkle_inclusion_root(1, 3, &h1, &[h0, h2], &root),
+            Ok(())
+        );
+        assert_eq!(
+            verify_merkle_inclusion_root(2, 3, &h2, &[h01], &root),
+            Ok(())
+        );
+        assert_eq!(
+            verify_merkle_inclusion_root(2, 3, &h2, &[h2, h01], &root),
+            Err(MerkleVerifyError::ProofLengthMismatch {
+                expected: 1,
+                actual: 2,
+            })
+        );
+
+        let p2 = compute_rfc6962_path(2, 3).unwrap();
+        assert_eq!(fold_rfc6962_audit_path(&h2, &[h01], &p2), Ok(root));
+    }
 }

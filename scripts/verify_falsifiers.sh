@@ -103,6 +103,9 @@ TOOLCHAIN_LIST="$(rustup toolchain list 2>/dev/null || true)"
 
 if grep -Fxq "wasm32-unknown-unknown" <<<"${INSTALLED_TARGETS}"; then
   cargo check ${CARGO_LOCKED} -p xlaxiom-core --no-default-features --target wasm32-unknown-unknown
+  if [[ -f "crates/xlaxiom-receipt/Cargo.toml" ]]; then
+    cargo check ${CARGO_LOCKED} -p xlaxiom-receipt --no-default-features --target wasm32-unknown-unknown
+  fi
   if [[ -f "crates/xlaxiom-pjrt-abi/Cargo.toml" ]]; then
     cargo check ${CARGO_LOCKED} -p xlaxiom-pjrt-abi --no-default-features --target wasm32-unknown-unknown
   fi
@@ -126,9 +129,13 @@ fi
 
 if [[ -f "crates/xlaxiom-pjrt-abi/Cargo.toml" ]]; then
   if grep -Fq "nightly-x86_64-pc-windows-msvc" <<<"${TOOLCHAIN_LIST}" && rustup component list --installed --toolchain nightly-x86_64-pc-windows-msvc 2>/dev/null | grep -E "^miri" >/dev/null; then
+    cargo +nightly-x86_64-pc-windows-msvc miri test ${CARGO_LOCKED} -p xlaxiom-core --no-default-features
+    cargo +nightly-x86_64-pc-windows-msvc miri test ${CARGO_LOCKED} -p xlaxiom-receipt --no-default-features
     cargo +nightly-x86_64-pc-windows-msvc miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi
     cargo +nightly-x86_64-pc-windows-msvc miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi --no-default-features
   elif grep -Eq "^nightly\b" <<<"${TOOLCHAIN_LIST}" && rustup component list --installed --toolchain nightly 2>/dev/null | grep -E "^miri" >/dev/null; then
+    cargo +nightly miri test ${CARGO_LOCKED} -p xlaxiom-core --no-default-features
+    cargo +nightly miri test ${CARGO_LOCKED} -p xlaxiom-receipt --no-default-features
     cargo +nightly miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi
     cargo +nightly miri test ${CARGO_LOCKED} -p xlaxiom-pjrt-abi --no-default-features
   else

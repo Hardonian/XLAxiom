@@ -5,18 +5,22 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import subprocess
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
 from xlaxiom.receipts import (
     LEAF_DOMAIN_PREFIX,
     NODE_DOMAIN_PREFIX,
+    ArtifactBindingManifest,
     CompilationReceipt,
     MerkleInclusionProof,
     PassRecord,
     PrecisionContract,
     ReceiptVerificationError,
+    _find_openssl_executable,
     build_merkle_inclusion_proof,
     compute_genesis_commitment,
     compute_merkle_root,
@@ -25,6 +29,7 @@ from xlaxiom.receipts import (
     hash_leaf,
     parse_canonical_json,
     parse_json_strict,
+    verify_artifact_binding_json,
     verify_receipt_json,
 )
 
@@ -429,3 +434,130 @@ def test_precision_contract_boolean_policy_flags_enforced() -> None:
     with pytest.raises(ReceiptVerificationError) as exc2:
         bad_contract.validate()
     assert exc2.value.code == "invalid_precision_contract"
+
+
+def test_artifact_binding_manifest_cross_language_parity_and_tamper_detection(
+    tmp_path: Path,
+) -> None:
+    receipt = verify_receipt_json(
+        RUST_GENERATED_RECEIPT_JSON,
+        hmac_key=CROSS_LANG_HMAC_KEY,
+        require_hmac=True,
+    )
+    artifact_file = tmp_path / "xlaxiom-compile"
+    artifact_file.write_bytes(b"compiled-xlaxiom-binary-or-ir-payload")
+    artifact_sha = hashlib.sha256(artifact_file.read_bytes()).hexdigest()
+    toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
+    commit = "99c9ef0123456789abcdef0123456789abcdef01"
+    params = {"target": "x86_64-unknown-linux-gnu", "profile": "release"}
+
+    manifest = ArtifactBindingManifest.build(
+        artifact_name="xlaxiom-compile",
+        artifact_sha256=artifact_sha,
+        receipt=receipt,
+        toolchain_version=toolchain,
+        git_commit_sha=commit,
+        parameters=params,
+        hmac_key=CROSS_LANG_HMAC_KEY,
+    )
+    expected_canonical = (
+        '{"artifact_name":"xlaxiom-compile",'
+        '"artifact_sha256":"dfd1945a923634c86305e9e18a3e28cdea90b1181807a2661185f085f3132f60",'
+        '"binding_sha256":"47f4801cd59831fe3cf473a1f48528a387fad6cde1da1ed9117008526e641426",'
+        '"ed25519_public_key_hex":null,"ed25519_signature_hex":null,'
+        '"git_commit_sha":"99c9ef0123456789abcdef0123456789abcdef01",'
+        '"hmac_sha256_tag":"31b7cdb889110830498969eae4cd0ca3ffd4e9d8229757e047e841c601315140",'
+        '"merkle_root":"fd14e91781f8657eaa9559eb7578d8616a8d724cfdede1e85eadc5c3f285c5db",'
+        '"parameters":{"profile":"release","target":"x86_64-unknown-linux-gnu"},'
+        '"receipt_sha256":"c2a96a4abe11c7e1f896831bcf9a383635db6a9273b173f359a9a114f9939afe",'
+        '"schema_version":"xlaxiom.artifact-binding.v1",'
+        '"toolchain_version":"rustc 1.100.1 (20ddd0171 2026-11-25)"}'
+    )
+    assert manifest.to_canonical_json() == expected_canonical
+
+    verified = verify_artifact_binding_json(
+        expected_canonical,
+        expected_artifact_path=artifact_file,
+        expected_receipt=receipt,
+        expected_toolchain_version=toolchain,
+        expected_git_commit_sha=commit,
+        expected_parameters=params,
+        hmac_key=CROSS_LANG_HMAC_KEY,
+        require_hmac=True,
+    )
+    assert verified == manifest
+
+    # Fail closed on mutated built artifact bytes.
+    artifact_file.write_bytes(b"tampered-binary-bytes")
+    with pytest.raises(ReceiptVerificationError) as err_art:
+        verified.verify(expected_artifact_path=artifact_file)
+    assert err_art.value.code == "artifact_hash_mismatch"
+
+    # Fail closed on toolchain, git SHA, parameter, HMAC, and unknown-field tampering.
+    with pytest.raises(ReceiptVerificationError) as err_tc:
+        replace(verified, toolchain_version="rustc 1.80.0").verify()
+    assert err_tc.value.code == "binding_digest_mismatch"
+
+    with pytest.raises(ReceiptVerificationError) as err_git:
+        verified.verify(expected_git_commit_sha="0" * 40)
+    assert err_git.value.code == "git_commit_sha_mismatch"
+
+    with pytest.raises(ReceiptVerificationError) as err_param:
+        verified.verify(
+            expected_parameters={"profile": "debug", "target": "x86_64-unknown-linux-gnu"}
+        )
+    assert err_param.value.code == "binding_parameters_mismatch"
+
+    with pytest.raises(ReceiptVerificationError) as err_hmac:
+        verified.verify(hmac_key=b"wrong-key", require_hmac=True)
+    assert err_hmac.value.code == "hmac_tag_mismatch"
+
+    injected = expected_canonical.replace("{", '{"a_injected":"evil",', 1)
+    with pytest.raises(ReceiptVerificationError) as err_inj:
+        verify_artifact_binding_json(injected)
+    assert err_inj.value.code == "unknown_json_field"
+
+
+def test_artifact_binding_manifest_ed25519_sign_verify_and_reject_tamper(tmp_path: Path) -> None:
+    openssl = _find_openssl_executable()
+    if openssl is None:
+        pytest.skip("OpenSSL not available for Ed25519 roundtrip test")
+
+    key_pem = tmp_path / "ed25519_priv.pem"
+    gen = subprocess.run(
+        [openssl, "genpkey", "-algorithm", "ED25519", "-out", str(key_pem)],
+        capture_output=True,
+        check=False,
+    )
+    if gen.returncode != 0:
+        pytest.skip("OpenSSL build does not support ED25519 key generation")
+
+    receipt = verify_receipt_json(RUST_GENERATED_RECEIPT_JSON)
+    manifest = ArtifactBindingManifest.build(
+        artifact_name="xlaxiom-compile",
+        artifact_sha256=hashlib.sha256(b"artifact-bytes").hexdigest(),
+        receipt=receipt,
+        toolchain_version="rustc 1.100.1 (20ddd0171 2026-11-25)",
+        git_commit_sha="99c9ef0123456789abcdef0123456789abcdef01",
+        parameters={"profile": "release"},
+    )
+    signed = manifest.sign_ed25519(key_pem)
+    assert signed.ed25519_public_key_hex is not None
+    assert signed.ed25519_signature_hex is not None
+    assert len(signed.ed25519_public_key_hex) == 64
+    assert len(signed.ed25519_signature_hex) == 128
+
+    canonical = signed.to_canonical_json()
+    verify_artifact_binding_json(
+        canonical,
+        expected_receipt=receipt,
+        expected_ed25519_public_key_hex=signed.ed25519_public_key_hex,
+        require_ed25519=True,
+    )
+
+    # Bit-flip in Ed25519 signature must fail closed.
+    bad_sig = _flip_hex_byte(signed.ed25519_signature_hex, byte_index=0)
+    tampered = replace(signed, ed25519_signature_hex=bad_sig)
+    with pytest.raises(ReceiptVerificationError) as err_sig:
+        tampered.verify(require_ed25519=True)
+    assert err_sig.value.code == "ed25519_signature_mismatch"

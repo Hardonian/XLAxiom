@@ -43,6 +43,52 @@ jobs:
         shell: bash
         run: ./scripts/verify_falsifiers.sh
 
+  rust-boundary-safety:
+    name: Rust boundary safety (no_std, panic=abort, Miri)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install stable Rust (wasm32 bare-metal targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install nightly Rust + Miri
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri, rust-src
+      - name: Cache Cargo registry and build artifacts
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/
+          key: ${{ runner.os }}-cargo-miri-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-miri-
+      - name: Verify bare-metal #![no_std] targets
+        run: |
+          cargo check --locked -p xlaxiom-core --no-default-features --target wasm32-unknown-unknown
+          cargo check --locked -p xlaxiom-receipt --no-default-features --target wasm32-unknown-unknown
+          cargo check --locked -p xlaxiom-pjrt-abi --no-default-features --target wasm32-unknown-unknown
+      - name: Verify Aeneas/Kraken target core compiles panic-free (-C panic=abort)
+        shell: bash
+        run: |
+          cargo rustc --locked -p xlaxiom-receipt --no-default-features --lib -- -C opt-level=2 -C panic=abort -C debuginfo=0 --emit=asm
+          asm_file="$(find target/debug -name 'xlaxiom_receipt*.s' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          test -n "${asm_file}"
+          if grep -Eq "core::panicking|rust_begin_unwind|_ZN4core9panicking|slice_index_fail|ud2" "${asm_file}"; then
+            echo "ERROR: panic/unwind/trap symbol found in no_std xlaxiom-receipt::merkle_verify assembly (${asm_file})" >&2
+            exit 1
+          fi
+      - name: Run Miri UB checks across no_std cores and PJRT C ABI
+        run: |
+          cargo +nightly miri test --locked -p xlaxiom-core --no-default-features
+          cargo +nightly miri test --locked -p xlaxiom-receipt --no-default-features
+          cargo +nightly miri test --locked -p xlaxiom-pjrt-abi
+          cargo +nightly miri test --locked -p xlaxiom-pjrt-abi --no-default-features
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 20

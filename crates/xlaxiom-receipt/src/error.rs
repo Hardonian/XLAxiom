@@ -192,6 +192,11 @@ pub enum ReceiptError {
         /// Short diagnostic message.
         detail: &'static str,
     },
+    /// Artifact binding manifest failed validation or cryptographic verification.
+    ArtifactBindingInvalid {
+        /// Structured reason describing the binding mismatch or validation error.
+        reason: String,
+    },
 }
 
 impl From<CoreError> for ReceiptError {
@@ -310,6 +315,9 @@ impl fmt::Display for ReceiptError {
             }
             Self::InvalidJsonInteger { offset, detail } => {
                 write!(f, "invalid JSON integer at offset {offset}: {detail}")
+            }
+            Self::ArtifactBindingInvalid { reason } => {
+                write!(f, "artifact binding verification failed: {reason}")
             }
         }
     }

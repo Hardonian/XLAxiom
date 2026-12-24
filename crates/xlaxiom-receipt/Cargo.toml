@@ -8,8 +8,16 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 
+[[bin]]
+name = "xlaxiom-receipt-verify"
+required-features = ["std"]
+
+[features]
+default = ["std"]
+std = ["xlaxiom-core/std"]
+
 [dependencies]
-xlaxiom-core = { path = "../xlaxiom-core" }
+xlaxiom-core = { path = "../xlaxiom-core", default-features = false }
 
 [lints]
 workspace = true
