@@ -69,13 +69,13 @@ jobs:
             ${{ runner.os }}-cargo-miri-
       - name: Verify bare-metal #![no_std] targets
         run: |
-          cargo check --locked -p xlaxiom-core --no-default-features --target wasm32-unknown-unknown
-          cargo check --locked -p xlaxiom-receipt --no-default-features --target wasm32-unknown-unknown
-          cargo check --locked -p xlaxiom-pjrt-abi --no-default-features --target wasm32-unknown-unknown
+          cargo +stable check --locked -p xlaxiom-core --no-default-features --target wasm32-unknown-unknown
+          cargo +stable check --locked -p xlaxiom-receipt --no-default-features --target wasm32-unknown-unknown
+          cargo +stable check --locked -p xlaxiom-pjrt-abi --no-default-features --target wasm32-unknown-unknown
       - name: Verify Aeneas/Kraken target core compiles panic-free (-C panic=abort)
         shell: bash
         run: |
-          cargo rustc --locked -p xlaxiom-receipt --no-default-features --lib -- -C opt-level=2 -C panic=abort -C debuginfo=0 --emit=asm
+          cargo +stable rustc --locked -p xlaxiom-receipt --no-default-features --lib -- -C opt-level=2 -C panic=abort -C debuginfo=0 --emit=asm
           asm_file="$(find target/debug -name 'xlaxiom_receipt*.s' -printf '%T@ %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
           test -n "${asm_file}"
           if grep -Eq "core::panicking|rust_begin_unwind|_ZN4core9panicking|slice_index_fail|ud2" "${asm_file}"; then
@@ -89,6 +89,16 @@ jobs:
           cargo +nightly miri test --locked -p xlaxiom-pjrt-abi
           cargo +nightly miri test --locked -p xlaxiom-pjrt-abi --no-default-features
           cargo +nightly miri test --locked -p xlaxiom-capi
+
+  kani-receipt:
+    name: Kani bounded proofs (merkle_verify)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: model-checking/kani-github-action@v1
+      - name: Run Kani on xlaxiom-receipt merkle_verify proofs
+        run: cargo kani -p xlaxiom-receipt --no-default-features --default-unwind 12
 
   test:
     runs-on: ubuntu-latest
@@ -108,6 +118,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Build release xlaxiom-compile
         run: cargo build --locked --release --bin xlaxiom-compile
+      - name: Build release xlaxiom-capi
+        run: cargo build --locked --release -p xlaxiom-capi
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy src
@@ -257,6 +269,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Build release xlaxiom-compile
         run: cargo build --locked --release --bin xlaxiom-compile
+      - name: Build release xlaxiom-capi
+        run: cargo build --locked --release -p xlaxiom-capi
       - name: Run test suite
         shell: bash
         run: |
@@ -294,6 +308,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Build release xlaxiom-compile
         run: cargo build --locked --release --bin xlaxiom-compile
+      - name: Build release xlaxiom-capi
+        run: cargo build --locked --release -p xlaxiom-capi
       - name: Run test suite
         run: uv run pytest --junitxml=pytest-windows.xml
 

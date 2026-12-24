@@ -207,6 +207,66 @@ pub fn verify_merkle_inclusion_root(
     Ok(())
 }
 
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    fn kani_checked_largest_power_of_two_lt_spec() {
+        let n: usize = kani::any();
+        match checked_largest_power_of_two_lt(n) {
+            None => assert!(n < 2),
+            Some(k) => {
+                assert!(n >= 2);
+                assert!(k < n);
+                assert!(k.is_power_of_two());
+                assert!(n - k <= k);
+            }
+        }
+    }
+
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn kani_compute_rfc6962_path_bounded() {
+        let leaf_index: usize = kani::any();
+        let leaf_count: usize = kani::any();
+        kani::assume(leaf_count <= 256);
+        match compute_rfc6962_path(leaf_index, leaf_count) {
+            Ok(p) => {
+                assert!(leaf_count > 0);
+                assert!(leaf_index < leaf_count);
+                assert!(p.depth < MAX_MERKLE_DEPTH);
+            }
+            Err(MerkleVerifyError::EmptyTree) => assert_eq!(leaf_count, 0),
+            Err(MerkleVerifyError::IndexOutOfBounds {
+                index,
+                leaf_count: c,
+            }) => {
+                assert!(leaf_count > 0);
+                assert!(leaf_index >= leaf_count);
+                assert_eq!(index, leaf_index);
+                assert_eq!(c, leaf_count);
+            }
+            Err(_) => {}
+        }
+    }
+
+    #[kani::proof]
+    fn kani_fold_rejects_oversized_depth() {
+        let path = Rfc6962Path {
+            depth: MAX_MERKLE_DEPTH + 1,
+            is_left: [false; MAX_MERKLE_DEPTH],
+        };
+        let leaf_hash = [0u8; 32];
+        let audit_path: &[[u8; 32]] = &[];
+        assert!(matches!(
+            fold_rfc6962_audit_path(&leaf_hash, audit_path, &path),
+            Err(MerkleVerifyError::ProofLengthMismatch { expected, actual })
+                if expected == MAX_MERKLE_DEPTH + 1 && actual == 0
+        ));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
