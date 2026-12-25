@@ -12,6 +12,10 @@ repository.workspace = true
 name = "xlaxiom-compile"
 required-features = ["std"]
 
+[[test]]
+name = "zero_heap_sram"
+harness = false
+
 [features]
 default = ["std"]
 std = ["xlaxiom-core/std", "dep:xlaxiom-ir", "dep:xlaxiom-receipt"]

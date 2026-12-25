@@ -19,6 +19,7 @@ repository = "https://github.com/Hardonian/XLAxiom"
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 missing_debug_implementations = "warn"
+unexpected_cfgs = { level = "allow", check-cfg = ['cfg(kani)'] }
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }
