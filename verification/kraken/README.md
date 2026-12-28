@@ -35,7 +35,7 @@ Checked on Windows host (`x86_64-pc-windows-gnullvm`, `2026-12-24`) without inst
 | Tool / Target | Status | Details |
 | --- | --- | --- |
 | `rustc` | **Present** | `rustc 1.100.1 (20ddd0171 2026-11-25)` |
-| `cargo` / `rustup` | **Present** | `C:\Users\scott\.cargo\bin\` |
+| `cargo` / `rustup` | **Present** | `%USERPROFILE%\.cargo\bin\` |
 | `llvm-objdump` / `objdump` | **Present** | LLVM `22.1.8` (`llvm-mingw-20260616-ucrt-x86_64`); registered targets include `x86-64` and `aarch64`/`arm64` |
 | `x86_64-pc-windows-gnullvm` (rustup target) | **Present** | Active host target (COFF x86-64 `.o` emitted and audited) |
 | `wasm32-unknown-unknown`, `wasm32-wasip2` | **Present** | Installed, not applicable to Kraken x64/AArch64 |

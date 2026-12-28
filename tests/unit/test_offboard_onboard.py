@@ -104,22 +104,32 @@ def test_enterprise_bootstrap_scripts() -> None:
 
 
 def test_marketplace_and_publish_manifests() -> None:
+    from xlaxiom import __version__
+
     root = Path(__file__).resolve().parents[2]
 
     # Marketplace solution
     sol_def = (root / "marketplace" / "solution_definition.yaml").read_text(encoding="utf-8")
     assert "xlaxiom-compiler-audit" in sol_def
-    assert "2.2.0" in sol_def
+    assert __version__ in sol_def
 
     # Workbench extension
     ext_path = root / "marketplace" / "vertex_workbench_extension.json"
     assert ext_path.exists()
     ext_data = json.loads(ext_path.read_text(encoding="utf-8"))
     assert ext_data["name"] == "xlaxiom-workbench-extension"
+    assert ext_data["version"] == __version__
 
-    # PyPI and SLSA GitHub workflow
+    # Consolidated PyPI and Sigstore provenance GitHub workflow
+    rel_path = root / ".github" / "workflows" / "release.yml"
+    assert rel_path.exists()
+    rel_text = rel_path.read_text(encoding="utf-8")
+    assert "gh-action-pypi-publish" in rel_text
+    assert "actions/attest" in rel_text
+    assert "xlaxiom receipt bind" in rel_text
+
+    # Legacy publish.yml must not duplicate v* tag uploads
     pub_path = root / ".github" / "workflows" / "publish.yml"
     assert pub_path.exists()
     pub_text = pub_path.read_text(encoding="utf-8")
-    assert "gh-action-pypi-publish" in pub_text
-    assert "attest-build-provenance" in pub_text
+    assert '"v*"' not in pub_text

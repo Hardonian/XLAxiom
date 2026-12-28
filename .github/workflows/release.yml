@@ -90,7 +90,8 @@ jobs:
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
           cargo test --workspace --all-features --locked
           cargo test --doc --workspace --all-features --locked
-          cargo build --release --locked --bin xlaxiom-compile -p xlaxiom-capi
+          cargo build --release --locked --bin xlaxiom-compile
+          cargo build --release --locked -p xlaxiom-capi
       - name: Prepare verification diagnostics and release artifact staging
         shell: bash
         run: |
