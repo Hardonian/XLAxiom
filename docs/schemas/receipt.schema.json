@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hardonian/XLAxiom/blob/main/docs/schemas/receipt.schema.json",
+  "title": "XLAxiom Signed Compilation & Benchmark Provenance Receipt v1",
+  "description": "Versioned, fail-closed, Ed25519-signed provenance receipt (xlaxiom.provenance-receipt.v1) binding input IR/graph hash, compiler/git commit SHA, hardware auto-profiler snapshot hash, exact lowering/kernel flags, measured benchmark and numerical accuracy metrics, strict epistemic tier, and Ed25519 signature with SHA-256 public key fingerprint.",
+  "type": "object",
+  "required": [
+    "compiler_commit_sha",
+    "epistemic_tier",
+    "hardware_profile_sha256",
+    "input_ir_sha256",
+    "lowering_flags",
+    "metrics",
+    "payload_sha256",
+    "schema_version",
+    "signature"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "xlaxiom.provenance-receipt.v1",
+      "description": "Fixed schema version identifier."
+    },
+    "input_ir_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hex SHA-256 digest of the canonical input IR or computation graph."
+    },
+    "compiler_commit_sha": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$",
+      "description": "Lowercase hex compiler/repository git commit SHA (40-char SHA-1 or 64-char SHA-256)."
+    },
+    "hardware_profile_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase hex SHA-256 snapshot_sha256 of the bound xlaxiom.hardware-profile.v1 snapshot."
+    },
+    "lowering_flags": {
+      "type": "object",
+      "description": "Exact lowering and kernel compilation flags (deterministic key-value map).",
+      "additionalProperties": {
+        "type": ["string", "integer", "boolean"]
+      }
+    },
+    "epistemic_tier": {
+      "type": "string",
+      "enum": ["T1_HOST_MOCK", "T2_SIMULATOR", "T3_MEASURED_SILICON"],
+      "description": "Strict epistemic provenance tier matching the bound hardware profile snapshot."
+    },
+    "metrics": {
+      "type": "object",
+      "required": [
+        "compile_time_ms",
+        "latency_ms",
+        "numerical_error_max_abs",
+        "numerical_error_max_ulp",
+        "peak_memory_bytes"
+      ],
+      "properties": {
+        "latency_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Measured median kernel/graph execution latency in milliseconds."
+        },
+        "peak_memory_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Measured peak memory footprint in bytes."
+        },
+        "numerical_error_max_abs": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Maximum absolute numerical error relative to reference execution."
+        },
+        "numerical_error_max_ulp": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Maximum ULP numerical error relative to reference execution."
+        },
+        "compile_time_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Measured end-to-end compilation/lowering time in milliseconds."
+        }
+      },
+      "additionalProperties": false
+    },
+    "payload_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Domain-separated SHA-256 digest over 'xlaxiom.provenance-receipt.v1\\0' || canonical_json(unsigned_body)."
+    },
+    "signature": {
+      "type": "object",
+      "required": [
+        "algorithm",
+        "public_key_fingerprint_sha256",
+        "public_key_hex",
+        "signature_hex"
+      ],
+      "properties": {
+        "algorithm": {
+          "const": "ed25519",
+          "description": "Digital signature algorithm identifier."
+        },
+        "public_key_hex": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "32-byte raw Ed25519 public key encoded as 64 lowercase hex characters."
+        },
+        "public_key_fingerprint_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 digest of the raw 32-byte Ed25519 public key."
+        },
+        "signature_hex": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{128}$",
+          "description": "64-byte raw Ed25519 signature over 'xlaxiom.provenance-receipt.v1.ed25519\\0' || raw_bytes(payload_sha256)."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

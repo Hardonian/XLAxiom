@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hardonian/XLAxiom/blob/main/docs/schemas/hardware-profile-v1.schema.json",
+  "title": "XLAxiom Hardware Auto-Profiler Snapshot v1",
+  "description": "Deterministic, sanitized pre-benchmark hardware capability snapshot (xlaxiom.hardware-profile.v1) capturing backend/device class, compute/SRAM/VRAM/bandwidth ceilings, explicit alignment constraints, driver/runtime versions, strict epistemic tier (T1_HOST_MOCK, T2_SIMULATOR, T3_MEASURED_SILICON), and a sanitized SHA-256 device fingerprint.",
+  "type": "object",
+  "required": [
+    "backend",
+    "ceilings",
+    "device_class",
+    "device_fingerprint_sha256",
+    "driver_runtime_versions",
+    "epistemic_tier",
+    "schema_version",
+    "snapshot_sha256"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "xlaxiom.hardware-profile.v1",
+      "description": "Fixed schema version identifier."
+    },
+    "backend": {
+      "type": "string",
+      "enum": ["cpu", "cuda", "rocm", "tpu", "metal", "simulator", "mock"],
+      "description": "Execution backend category."
+    },
+    "device_class": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Sanitized device architecture class (no raw serials, UUIDs, or PCI BDFs)."
+    },
+    "epistemic_tier": {
+      "type": "string",
+      "enum": ["T1_HOST_MOCK", "T2_SIMULATOR", "T3_MEASURED_SILICON"],
+      "description": "Strict epistemic provenance tier separating host/mock, simulator, and measured silicon runs."
+    },
+    "ceilings": {
+      "type": "object",
+      "required": [
+        "alignment_bytes",
+        "memory_bandwidth_gbs",
+        "peak_compute_gflops",
+        "sram_bytes",
+        "supported_dtypes",
+        "vram_bytes"
+      ],
+      "properties": {
+        "peak_compute_gflops": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Peak compute throughput ceiling in GFLOP/s."
+        },
+        "sram_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "On-chip SRAM/shared-cache ceiling in bytes."
+        },
+        "vram_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Device VRAM (or bounded host memory) ceiling in bytes."
+        },
+        "memory_bandwidth_gbs": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Peak memory bandwidth ceiling in GB/s."
+        },
+        "alignment_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Mandatory power-of-two memory alignment constraint in bytes."
+        },
+        "supported_dtypes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "enum": [
+              "fp4_e2m1",
+              "fp8_e4m3",
+              "fp8_e5m2",
+              "fp16",
+              "bf16",
+              "fp32",
+              "fp64",
+              "int8",
+              "int16",
+              "int32",
+              "int64"
+            ]
+          },
+          "description": "Sorted unique list of dtypes supported by this hardware target."
+        }
+      },
+      "additionalProperties": false
+    },
+    "driver_runtime_versions": {
+      "type": "object",
+      "required": ["driver", "runtime"],
+      "minProperties": 2,
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Sanitized driver, runtime, and toolchain version metadata."
+    },
+    "device_fingerprint_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Salted SHA-256 device fingerprint (raw serials, UUIDs, and PCI BDFs are never stored)."
+    },
+    "snapshot_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Domain-separated SHA-256 digest over 'xlaxiom.hardware-profile.v1\\0' || canonical_json(body)."
+    }
+  },
+  "additionalProperties": false
+}

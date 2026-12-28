@@ -32,6 +32,10 @@ COMMANDS: tuple[str, ...] = (
     "corpus",
     "receipt",
     "compile",
+    "hw-profile",
+    "provenance-verify",
+    "rollback-gate",
+    "verdict-review",
 )
 
 
@@ -63,6 +67,7 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         command_historical,
         command_historical_matrix,
         command_historical_study,
+        command_hw_profile,
         command_matrix_doctor,
         command_matrix_relation,
         command_matrix_run,
@@ -72,6 +77,7 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         command_property_list,
         command_property_run,
         command_property_sharpness,
+        command_provenance_verify,
         command_readiness,
         command_receipt_bind,
         command_receipt_verify,
@@ -81,9 +87,11 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         command_relation_report,
         command_relation_reproduce,
         command_relation_run,
+        command_rollback_gate,
         command_runtime_compare,
         command_runtime_list,
         command_stability,
+        command_verdict_review,
         curated_properties,
     )
 
@@ -606,3 +614,89 @@ def register(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
         "--output", default=None, help="optional JSON compilation report path"
     )
     compile_parser.set_defaults(func=command_compile)
+
+    hw_profile_parser = commands.add_parser(
+        "hw-profile",
+        help="emit a deterministic, fail-closed hardware-ceiling auto-profiler snapshot",
+    )
+    hw_profile_parser.add_argument(
+        "--spec", default=None, help="JSON hardware capability specification file"
+    )
+    hw_profile_parser.add_argument("--backend", default=None, help="target backend identifier")
+    hw_profile_parser.add_argument(
+        "--device-class", default=None, help="sanitized device architecture class"
+    )
+    hw_profile_parser.add_argument(
+        "--epistemic-tier",
+        choices=("T1_HOST_MOCK", "T2_SIMULATOR", "T3_MEASURED_SILICON"),
+        default=None,
+        help="explicit epistemic tier (never guessed)",
+    )
+    hw_profile_parser.add_argument("--output", default=None, help="output canonical snapshot JSON")
+    hw_profile_parser.set_defaults(func=command_hw_profile)
+
+    prov_verify_parser = commands.add_parser(
+        "provenance-verify",
+        help="fail-closed verifier for Ed25519-signed xlaxiom.provenance-receipt.v1 receipts",
+    )
+    prov_verify_parser.add_argument("--receipt", required=True, help="provenance receipt JSON path")
+    prov_verify_parser.add_argument(
+        "--hardware-profile", default=None, help="hardware profile snapshot JSON to cross-check"
+    )
+    prov_verify_parser.add_argument(
+        "--input-ir", default=None, help="input IR file whose SHA-256 must match input_ir_sha256"
+    )
+    prov_verify_parser.add_argument(
+        "--expected-pubkey-fingerprint",
+        default=None,
+        help="pinned 64-hex Ed25519 public key SHA-256 fingerprint",
+    )
+    prov_verify_parser.add_argument(
+        "--expected-tier",
+        choices=("T1_HOST_MOCK", "T2_SIMULATOR", "T3_MEASURED_SILICON"),
+        default=None,
+        help="required epistemic tier",
+    )
+    prov_verify_parser.add_argument(
+        "--non-strict",
+        action="store_true",
+        help="allow non-canonical whitespace while keeping strict schema/hash/signature checks",
+    )
+    prov_verify_parser.set_defaults(func=command_provenance_verify)
+
+    rollback_parser = commands.add_parser(
+        "rollback-gate",
+        help="fail-closed CI/CD rollback gate comparing candidate vs. golden provenance receipts",
+    )
+    rollback_parser.add_argument(
+        "--baseline", required=True, help="pinned golden baseline provenance receipt JSON"
+    )
+    rollback_parser.add_argument(
+        "--candidate", required=True, help="candidate provenance receipt JSON"
+    )
+    rollback_parser.add_argument("--max-latency-pct", type=float, default=5.0)
+    rollback_parser.add_argument("--max-memory-pct", type=float, default=5.0)
+    rollback_parser.add_argument("--max-compile-pct", type=float, default=10.0)
+    rollback_parser.add_argument("--max-abs-error-delta", type=float, default=1e-6)
+    rollback_parser.add_argument("--max-ulp-increase", type=int, default=0)
+    rollback_parser.add_argument("--allow-different-ir", action="store_true")
+    rollback_parser.add_argument("--require-matching-hardware", action="store_true")
+    rollback_parser.add_argument("--expected-pubkey-fingerprint", default=None)
+    rollback_parser.add_argument("--non-strict", action="store_true")
+    rollback_parser.add_argument("--output-json", default=None)
+    rollback_parser.add_argument("--output-md", default=None)
+    rollback_parser.set_defaults(func=command_rollback_gate)
+
+    verdict_parser = commands.add_parser(
+        "verdict-review",
+        help="run the cross-model read-only Verdict reviewer gate",
+    )
+    verdict_parser.add_argument("--hardware-profile", default=None)
+    verdict_parser.add_argument("--candidate-receipt", default=None)
+    verdict_parser.add_argument("--rollback-gate", default=None)
+    verdict_parser.add_argument("--source-file", action="append", default=[])
+    verdict_parser.add_argument("--reviewer-model", default="xlaxiom-static-verifier-v1")
+    verdict_parser.add_argument("--author-model", default=None)
+    verdict_parser.add_argument("--fail-on-warn", action="store_true")
+    verdict_parser.add_argument("--output", default=None)
+    verdict_parser.set_defaults(func=command_verdict_review)

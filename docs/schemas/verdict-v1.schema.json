@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hardonian/XLAxiom/blob/main/docs/schemas/verdict-v1.schema.json",
+  "title": "XLAxiom Read-Only Cross-Model Reviewer Verdict v1",
+  "description": "Typed Verdict contract (xlaxiom.verdict.v1) following the NVlabs/kda read-only reviewer pattern.",
+  "type": "object",
+  "required": [
+    "evidence_refs",
+    "findings",
+    "read_only_verified",
+    "reviewer_model",
+    "rule_ids",
+    "schema_version",
+    "verdict"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "xlaxiom.verdict.v1"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["PASS", "WARN", "BLOCK"]
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["evidence_ref", "message", "rule_id", "severity"],
+        "properties": {
+          "rule_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["INFO", "WARN", "BLOCK"]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_ref": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "rule_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "reviewer_model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "read_only_verified": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false
+}

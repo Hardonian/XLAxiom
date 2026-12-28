@@ -2088,6 +2088,102 @@ def command_compile(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_hw_profile(args: argparse.Namespace) -> int:
+    from .hardware_profiler import (  # noqa: PLC0415
+        HardwareProfileError,
+        auto_profile_hardware,
+        profile_from_spec_file,
+    )
+
+    try:
+        if args.spec:
+            snapshot = profile_from_spec_file(args.spec, output_path=args.output)
+        else:
+            snapshot = auto_profile_hardware(
+                backend=args.backend,
+                device_class=args.device_class,
+                epistemic_tier=args.epistemic_tier,
+                output_path=args.output,
+            )
+    except HardwareProfileError as exc:
+        _emit({"status": "rejected", "error_code": exc.code, "error": str(exc)})
+        return 2
+    _emit(snapshot.to_dict())
+    return 0
+
+
+def command_provenance_verify(args: argparse.Namespace) -> int:
+    from .provenance_receipt import run_verifier_cli  # noqa: PLC0415
+
+    forwarded: list[str] = ["--receipt", args.receipt]
+    if args.hardware_profile:
+        forwarded.extend(["--hardware-profile", args.hardware_profile])
+    if args.input_ir:
+        forwarded.extend(["--input-ir", args.input_ir])
+    if args.expected_pubkey_fingerprint:
+        forwarded.extend(["--expected-pubkey-fingerprint", args.expected_pubkey_fingerprint])
+    if args.expected_tier:
+        forwarded.extend(["--expected-tier", args.expected_tier])
+    if args.non_strict:
+        forwarded.append("--non-strict")
+    return run_verifier_cli(forwarded)
+
+
+def command_rollback_gate(args: argparse.Namespace) -> int:
+    from .rollback_gate import run_rollback_gate_cli  # noqa: PLC0415
+
+    forwarded: list[str] = [
+        "--baseline",
+        args.baseline,
+        "--candidate",
+        args.candidate,
+        "--max-latency-pct",
+        str(args.max_latency_pct),
+        "--max-memory-pct",
+        str(args.max_memory_pct),
+        "--max-compile-pct",
+        str(args.max_compile_pct),
+        "--max-abs-error-delta",
+        str(args.max_abs_error_delta),
+        "--max-ulp-increase",
+        str(args.max_ulp_increase),
+    ]
+    if args.allow_different_ir:
+        forwarded.append("--allow-different-ir")
+    if args.require_matching_hardware:
+        forwarded.append("--require-matching-hardware")
+    if args.expected_pubkey_fingerprint:
+        forwarded.extend(["--expected-pubkey-fingerprint", args.expected_pubkey_fingerprint])
+    if args.non_strict:
+        forwarded.append("--non-strict")
+    if args.output_json:
+        forwarded.extend(["--output-json", args.output_json])
+    if args.output_md:
+        forwarded.extend(["--output-md", args.output_md])
+    return run_rollback_gate_cli(forwarded)
+
+
+def command_verdict_review(args: argparse.Namespace) -> int:
+    from .verdict_reviewer import run_verdict_cli  # noqa: PLC0415
+
+    forwarded: list[str] = ["--reviewer-model", args.reviewer_model]
+    if args.hardware_profile:
+        forwarded.extend(["--hardware-profile", args.hardware_profile])
+    if args.candidate_receipt:
+        forwarded.extend(["--candidate-receipt", args.candidate_receipt])
+    if args.rollback_gate:
+        forwarded.extend(["--rollback-gate", args.rollback_gate])
+    for src in args.source_file or []:
+        forwarded.extend(["--source-file", src])
+    if args.author_model:
+        forwarded.extend(["--author-model", args.author_model])
+    if args.fail_on_warn:
+        forwarded.append("--fail-on-warn")
+    if args.output:
+        forwarded.extend(["--output", args.output])
+    return run_verdict_cli(forwarded)
+
+
 def _tiered_epilog(
     root: argparse.ArgumentParser,
     commands: argparse._SubParsersAction[argparse.ArgumentParser],
