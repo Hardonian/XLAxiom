@@ -33,7 +33,19 @@ VALID_BACKENDS: frozenset[str] = frozenset(
     {"cpu", "cuda", "rocm", "tpu", "metal", "simulator", "mock"}
 )
 VALID_PROFILE_DTYPES: frozenset[str] = frozenset(
-    {"fp4_e2m1", "fp8_e4m3", "fp8_e5m2", "fp16", "bf16", "fp32", "fp64", "int8", "int16", "int32", "int64"}
+    {
+        "fp4_e2m1",
+        "fp8_e4m3",
+        "fp8_e5m2",
+        "fp16",
+        "bf16",
+        "fp32",
+        "fp64",
+        "int8",
+        "int16",
+        "int32",
+        "int64",
+    }
 )
 
 _FORBIDDEN_KEY_NAMES: frozenset[str] = frozenset(
@@ -61,9 +73,7 @@ _FORBIDDEN_KEY_NAMES: frozenset[str] = frozenset(
 _RAW_UUID_RE = re.compile(
     r"(?:GPU-)?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 )
-_PCI_BDF_RE = re.compile(
-    r"\b(?:[0-9a-fA-F]{4}:)?[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]\b"
-)
+_PCI_BDF_RE = re.compile(r"\b(?:[0-9a-fA-F]{4}:)?[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]\b")
 _PEM_RE = re.compile("-----BEGIN " + r"(?:RSA |EC |OPENSSH )?PRIVATE KEY-----")
 _SECRET_VALUE_RE = re.compile(
     r"\b(?:"
@@ -324,7 +334,7 @@ class HardwareCeilings:
             "memory_bandwidth_gbs": _normalize_float(self.memory_bandwidth_gbs),
             "peak_compute_gflops": _normalize_float(self.peak_compute_gflops),
             "sram_bytes": self.sram_bytes,
-            "supported_dtypes": list(self.supported_dtypes),
+            "supported_dtypes": sorted(set(self.supported_dtypes)),
             "vram_bytes": self.vram_bytes,
         }
 
@@ -387,8 +397,7 @@ def _validate_epistemic_consistency(
     if backend == "mock" and epistemic_tier is not EpistemicTier.T1_HOST_MOCK:
         raise HardwareProfileError(
             "epistemic_tier_violation",
-            f"mock backend must use {EpistemicTier.T1_HOST_MOCK.value}, "
-            f"got {epistemic_tier.value}",
+            f"mock backend must use {EpistemicTier.T1_HOST_MOCK.value}, got {epistemic_tier.value}",
         )
     if backend == "simulator" and epistemic_tier is not EpistemicTier.T2_SIMULATOR:
         raise HardwareProfileError(
@@ -550,7 +559,20 @@ class HardwareProfileSnapshot:
             ) from exc
 
         validated_ceilings = (
-            ceilings
+            HardwareCeilings(
+                peak_compute_gflops=_require_positive_finite_float(
+                    ceilings.peak_compute_gflops, "ceilings.peak_compute_gflops"
+                ),
+                sram_bytes=_require_positive_int(ceilings.sram_bytes, "ceilings.sram_bytes"),
+                vram_bytes=_require_positive_int(ceilings.vram_bytes, "ceilings.vram_bytes"),
+                memory_bandwidth_gbs=_require_positive_finite_float(
+                    ceilings.memory_bandwidth_gbs, "ceilings.memory_bandwidth_gbs"
+                ),
+                alignment_bytes=_require_alignment_bytes(
+                    ceilings.alignment_bytes, "ceilings.alignment_bytes"
+                ),
+                supported_dtypes=_require_supported_dtypes(ceilings.supported_dtypes),
+            )
             if isinstance(ceilings, HardwareCeilings)
             else HardwareCeilings.from_dict(ceilings)
         )
@@ -714,9 +736,7 @@ def auto_profile_hardware(
     """
     resolved_backend = backend.strip().lower() if isinstance(backend, str) else None
     resolved_class = device_class.strip() if isinstance(device_class, str) else None
-    resolved_versions: dict[str, str] = probe_sanitized_host_versions(
-        extra=driver_runtime_versions
-    )
+    resolved_versions: dict[str, str] = probe_sanitized_host_versions(extra=driver_runtime_versions)
     resolved_identity = raw_device_identity
 
     if resolved_backend is None or resolved_backend == "cuda":
@@ -733,7 +753,9 @@ def auto_profile_hardware(
                 resolved_versions["runtime"] = f"cuda-{gpu.cuda_version}"
             if resolved_identity is None and device_fingerprint_sha256 is None:
                 # gpu.uuid_redacted is already salted/redacted by hardware.py.
-                resolved_identity = f"cuda:{gpu.name}:sm{gpu.compute_capability}:{gpu.uuid_redacted}"
+                resolved_identity = (
+                    f"cuda:{gpu.name}:sm{gpu.compute_capability}:{gpu.uuid_redacted}"
+                )
         elif resolved_backend == "cuda":
             raise HardwareProfileError(
                 "missing_hardware_device",

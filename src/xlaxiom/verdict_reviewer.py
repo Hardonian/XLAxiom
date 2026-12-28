@@ -453,23 +453,18 @@ def _set_readonly_recursive(root: Path) -> None:
 
 
 def _rmtree_readonly(root: Path) -> None:
-    def _onexc(_func: Any, path_str: str, _exc: BaseException) -> None:
+    if not root.exists():
+        return
+    for item in root.rglob("*"):
         try:
-            os.chmod(path_str, stat.S_IWRITE | stat.S_IREAD)
-            if os.path.isdir(path_str):
-                os.rmdir(path_str)
-            else:
-                os.unlink(path_str)
+            os.chmod(item, stat.S_IWRITE | stat.S_IREAD)
         except OSError:
             pass
-
-    if root.exists():
-        for item in root.rglob("*"):
-            try:
-                os.chmod(item, stat.S_IWRITE | stat.S_IREAD)
-            except OSError:
-                pass
-        shutil.rmtree(root, onexc=_onexc)
+    try:
+        os.chmod(root, stat.S_IWRITE | stat.S_IREAD)
+    except OSError:
+        pass
+    shutil.rmtree(root, ignore_errors=False)
 
 
 class ReadOnlyArtifactView:
@@ -512,7 +507,11 @@ class ReadOnlyArtifactView:
 
     def list_files(self) -> tuple[str, ...]:
         return tuple(
-            sorted(item.relative_to(self._root).as_posix() for item in self._root.rglob("*") if item.is_file())
+            sorted(
+                item.relative_to(self._root).as_posix()
+                for item in self._root.rglob("*")
+                if item.is_file()
+            )
         )
 
     def exists(self, relative_path: str) -> bool:
@@ -556,7 +555,7 @@ class ReadOnlyArtifactView:
 
 
 class ReadOnlyMount:
-    """Stages repo files and artifacts into an OS-enforced read-only directory with integrity checks."""
+    """Stage repo files and artifacts into an OS-enforced read-only directory."""
 
     def __init__(self, mounted_files: Mapping[str, str | Path]) -> None:
         self._sources: dict[str, Path] = {
@@ -658,9 +657,7 @@ def _make_verdict(
     else:
         status = VerdictStatus.PASS
 
-    evidence_refs = tuple(
-        sorted({*(f.evidence_ref for f in findings), *extra_evidence_refs})
-    )
+    evidence_refs = tuple(sorted({*(f.evidence_ref for f in findings), *extra_evidence_refs}))
     rule_ids = tuple(sorted({*(f.rule_id for f in findings), *extra_rule_ids}))
     verdict = Verdict(
         schema_version=VERDICT_SCHEMA_VERSION,
@@ -694,8 +691,10 @@ def default_static_read_only_reviewer(
                 view.read_bytes("artifacts/hardware_profile.json")
             )
         except HardwareProfileError as exc:
-            rule_id = "HW-003" if "sensitive" in exc.code else (
-                "HW-001" if "epistemic" in exc.code else "HW-002"
+            rule_id = (
+                "HW-003"
+                if "sensitive" in exc.code
+                else ("HW-001" if "epistemic" in exc.code else "HW-002")
             )
             findings.append(
                 VerdictFinding(
@@ -731,7 +730,10 @@ def default_static_read_only_reviewer(
                 )
             )
 
-    if candidate_receipt is not None and candidate_receipt.epistemic_tier is EpistemicTier.T1_HOST_MOCK:
+    if (
+        candidate_receipt is not None
+        and candidate_receipt.epistemic_tier is EpistemicTier.T1_HOST_MOCK
+    ):
         findings.append(
             VerdictFinding(
                 rule_id="HW-001",
@@ -828,8 +830,7 @@ def run_subprocess_reviewer(
         k: v
         for k, v in os.environ.items()
         if not any(
-            secret_tok in k.upper()
-            for secret_tok in ("PRIVATE_KEY", "SECRET", "TOKEN", "PASSWORD")
+            secret_tok in k.upper() for secret_tok in ("PRIVATE_KEY", "SECRET", "TOKEN", "PASSWORD")
         )
     }
     isolated_env["XLAXIOM_REVIEWER_READ_ONLY"] = "1"
@@ -880,7 +881,10 @@ def run_subprocess_reviewer(
                 VerdictFinding(
                     rule_id="RO-001",
                     severity=FindingSeverity.BLOCK,
-                    message=f"read-only invariant violated during subprocess review: {'; '.join(drifts)}",
+                    message=(
+                        "read-only invariant violated during subprocess review: "
+                        f"{'; '.join(drifts)}"
+                    ),
                     evidence_ref="reviewer:mount_integrity",
                 )
             ],
@@ -896,8 +900,7 @@ def run_subprocess_reviewer(
                     rule_id="RO-001",
                     severity=FindingSeverity.BLOCK,
                     message=(
-                        f"reviewer subprocess exited non-zero ({proc.returncode}); "
-                        "failing closed"
+                        f"reviewer subprocess exited non-zero ({proc.returncode}); failing closed"
                     ),
                     evidence_ref="reviewer:exit_code",
                 )
@@ -1039,9 +1042,7 @@ def build_verdict_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--candidate-receipt", default=None, help="Path to signed candidate provenance receipt."
     )
-    parser.add_argument(
-        "--rollback-gate", default=None, help="Path to rollback gate JSON report."
-    )
+    parser.add_argument("--rollback-gate", default=None, help="Path to rollback gate JSON report.")
     parser.add_argument(
         "--source-file",
         action="append",
