@@ -104,7 +104,11 @@ def test_enterprise_bootstrap_scripts() -> None:
 
 
 def test_marketplace_and_publish_manifests() -> None:
+<<<<<<< HEAD
     from xlaxiom import __version__
+=======
+    from xlaxiom._version import __version__
+>>>>>>> 5c7ba5e3d55659e5ba2403082455d1e1c6e5345a
 
     root = Path(__file__).resolve().parents[2]
 
@@ -120,6 +124,7 @@ def test_marketplace_and_publish_manifests() -> None:
     assert ext_data["name"] == "xlaxiom-workbench-extension"
     assert ext_data["version"] == __version__
 
+<<<<<<< HEAD
     # Consolidated PyPI and Sigstore provenance GitHub workflow
     rel_path = root / ".github" / "workflows" / "release.yml"
     assert rel_path.exists()
@@ -129,7 +134,18 @@ def test_marketplace_and_publish_manifests() -> None:
     assert "xlaxiom receipt bind" in rel_text
 
     # Legacy publish.yml must not duplicate v* tag uploads
+=======
+    # PyPI and SLSA GitHub release workflow (publish.yml redirects to release.yml)
+>>>>>>> 5c7ba5e3d55659e5ba2403082455d1e1c6e5345a
     pub_path = root / ".github" / "workflows" / "publish.yml"
+    release_path = root / ".github" / "workflows" / "release.yml"
     assert pub_path.exists()
+<<<<<<< HEAD
     pub_text = pub_path.read_text(encoding="utf-8")
     assert '"v*"' not in pub_text
+=======
+    assert release_path.exists()
+    release_text = release_path.read_text(encoding="utf-8")
+    assert "gh-action-pypi-publish" in release_text
+    assert "actions/attest" in release_text
+>>>>>>> 5c7ba5e3d55659e5ba2403082455d1e1c6e5345a

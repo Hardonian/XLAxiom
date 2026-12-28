@@ -184,7 +184,6 @@ module @sram_kernel {
 }
 ";
 
-#[test]
 fn sram_client_buffer_roundtrip_and_execute_zero_heap_allocations() {
     // Part 1: SramArena-backed PJRT client + buffer roundtrip + standalone SramArena cycle.
     let mut client_sram = AlignedSram8K([0u8; 8192]);
@@ -370,4 +369,8 @@ fn sram_client_buffer_roundtrip_and_execute_zero_heap_allocations() {
             );
         }
     }
+}
+
+fn main() {
+    sram_client_buffer_roundtrip_and_execute_zero_heap_allocations();
 }
